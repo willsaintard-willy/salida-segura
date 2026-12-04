@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0f2a3d">
+<meta name="description" content="Planifica salidas outdoor, invita a tu grupo por WhatsApp y vuelve a casa: rutas, pronóstico, equipo y seguimiento en vivo.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Salida Segura">
+<title>Salida Segura</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Source+Sans+3:wght@400;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+/* VOICE: guía de montaña con experiencia: claro, calmado, preciso, nunca alarmista
+   IDEA: la libreta de ruta y la carta topográfica de un andinista
+   PICTURE: el «perfil del día»: línea de tiempo con salida, llegada, hora de retorno, puesta de sol y alerta
+   COLOUR+TYPE: noche andina azul profundo, nieve, roca, naranja de rescate; Oswald + Source Sans 3
+   LAYOUT: cabecera con botón de emergencia siempre visible, pestañas, una vista por tarea */
+:root{color-scheme:light dark;--bg:light-dark(#f2f5f6,#0d1b25);--card:light-dark(#fff,#132634);--ink:light-dark(#10222e,#e6eef2);--mut:light-dark(#566b78,#9bb0bd);--line:light-dark(#d3dde2,#244052);--deep:#0f2a3d;--ice:light-dark(#1f7a99,#6cc3de);--org:#ff6a13;--ok:light-dark(#227a4a,#5cc98c);--warn:light-dark(#a86400,#f2a83b);--bad:light-dark(#b52a1f,#ff7468)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Source Sans 3",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Oswald,"Arial Narrow",sans-serif;font-weight:600;line-height:1.08;margin:0 0 .5em;text-wrap:balance}
+h2{font-size:clamp(26px,3.4vw,36px)}h3{font-size:21px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header.top{background:var(--deep);color:#eaf3f7;padding:12px max(4vw,14px) 0;position:relative;overflow:hidden}
+header.top svg.mt{position:absolute;right:0;bottom:0;width:min(560px,70vw);height:auto;opacity:.55;pointer-events:none}
+.brand{display:flex;gap:12px;align-items:center;flex-wrap:wrap;position:relative}
+.brand h1{margin:0;font-size:clamp(28px,4.4vw,42px);color:#fff}.brand small{color:#a9c4d2}
+.sos{margin-left:auto;background:var(--org);color:#fff;border:0;border-radius:10px;font:600 17px Oswald,sans-serif;padding:10px 16px;min-height:46px;cursor:pointer;box-shadow:0 0 0 3px #ff6a1344}
+nav.tabs{display:flex;gap:2px;overflow-x:auto;margin-top:12px;scrollbar-width:none;position:relative}
+nav.tabs a{flex:none;color:#c7dbe5;text-decoration:none;padding:10px 14px;font-weight:600;border-radius:8px 8px 0 0;min-height:44px;display:flex;align-items:center}
+nav.tabs a.on{background:var(--bg);color:var(--ink)}
+main{padding:clamp(18px,3vw,34px) max(4vw,14px);max-width:1280px;margin:0 auto}
+</style>
+<header class="top">
+ <svg class="mt" viewBox="0 0 560 120" aria-hidden="true"><path d="M0 120 L70 62 L110 84 L180 20 L230 66 L270 44 L340 96 L400 38 L450 70 L500 30 L560 74 L560 120Z" fill="#1d4660"/><path d="M180 20 L200 38 L190 40 L172 30Z M400 38 L416 52 L404 54 L392 46Z M500 30 L516 44 L504 46 L492 38Z" fill="#e9f3f7"/><path d="M0 120 L90 92 L150 104 L230 80 L300 106 L380 86 L460 104 L560 90 L560 120Z" fill="#163a51"/></svg>
+ <div class="brand"><h1>Salida Segura</h1><small>Planifica, avisa y vuelve a casa</small><button class="sos" id="sosBtn">Emergencia</button></div>
+ <nav class="tabs" id="tabs"><a href="#plan">Planificar</a><a href="#grupo">Grupo en línea</a><a href="#mapa">Mapa y ruta</a><a href="#clima">Pronóstico</a><a href="#equipo">Equipo</a><a href="#guia">Guía ilustrada</a><a href="#ley">Normativa y responsabilidades</a><a href="#salidas">Mis salidas</a></nav>
+</header>
+<style>
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+.grid{display:grid;gap:14px}.g2{grid-template-columns:repeat(auto-fit,minmax(min(100%,430px),1fr))}.g3{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr))}.g4{grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr))}
+.fgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:12px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:14px;font-weight:600}label.f small{font-weight:400;color:var(--mut)}label.f.wide{grid-column:1/-1}
+label.c{display:flex;gap:10px;align-items:center;font-size:15px;min-height:40px}label.c input{width:22px;height:22px;min-height:0;flex:none}
+input,select,textarea{font:16px "Source Sans 3",sans-serif;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px;width:100%}
+.btn{font:600 15px "Source Sans 3",sans-serif;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer}
+.btn.pri{background:var(--ice);border-color:var(--ice);color:#fff}.btn.org{background:var(--org);border-color:var(--org);color:#fff}.btn.sm{min-height:36px;padding:6px 10px;font-size:14px}.btn.on{outline:3px solid var(--org)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--org);outline-offset:1px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.sp{flex:1}
+.muted{color:var(--mut)}small{font-size:13px}
+.big{font:600 clamp(30px,4.4vw,42px)/1 Oswald,sans-serif}
+.kpi .l{color:var(--mut);font-size:14px}.kpi .m{font-size:13px;color:var(--mut);margin-top:4px}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}
+.note{border-left:5px solid var(--ice);padding:10px 12px;background:color-mix(in srgb,var(--ice) 8%,var(--card));border-radius:6px;margin:8px 0}
+.note.w{border-color:var(--warn);background:color-mix(in srgb,var(--warn) 9%,var(--card))}.note.b{border-color:var(--bad);background:color-mix(in srgb,var(--bad) 8%,var(--card))}.note.g{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 8%,var(--card))}
+.risk{display:flex;align-items:center;gap:14px;padding:14px;border-radius:12px;color:#fff;font:600 22px Oswald,sans-serif}
+.fig{position:relative;min-height:170px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.formula{font:14px/1.5 ui-monospace,Consolas,monospace;background:color-mix(in srgb,var(--ice) 8%,var(--card));border:1px solid var(--line);border-radius:8px;padding:8px 10px;white-space:pre-wrap;overflow-wrap:anywhere}
+table{width:100%;border-collapse:collapse;font-size:15px}th,td{text-align:left;padding:8px;border-bottom:1px solid var(--line);vertical-align:top}th{font-size:13px;color:var(--mut)}td.n,th.n{text-align:right;white-space:nowrap}
+.scroll{overflow-x:auto}
+details.card summary{cursor:pointer;font:600 19px Oswald,sans-serif;min-height:32px}
+.toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:var(--deep);color:#fff;padding:10px 16px;border-radius:10px;z-index:2000;box-shadow:0 8px 30px #0006;max-width:90vw}
+.demo{background:color-mix(in srgb,var(--org) 14%,var(--card));border:1px solid var(--org);padding:8px 12px;border-radius:8px;font-size:14px;margin-bottom:14px}
+#map,#cv{height:min(62vh,560px);border-radius:12px;border:1px solid var(--line);background:#dfe8ec}
+#cv{width:100%;display:block}
+.prof{height:170px}
+.wx{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(132px,1fr);gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:6px}
+.wx button{scroll-snap-align:start;text-align:left;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer}
+.wx button.on{border-color:var(--org);box-shadow:0 0 0 2px var(--org)}
+.chk{display:grid;grid-template-columns:auto 1fr auto;gap:8px;align-items:center;padding:6px 0;border-bottom:1px solid var(--line)}
+.chk input{width:22px;height:22px;min-height:0}.chk .w{font-size:13px;color:var(--mut);white-space:nowrap}
+.ill{background:color-mix(in srgb,var(--ice) 7%,var(--card));border-radius:10px;margin-bottom:10px}
+.ill svg{display:block;width:100%;height:auto}
+dialog{border:0;border-radius:14px;padding:0;max-width:min(720px,95vw);width:100%;background:var(--card);color:var(--ink);box-shadow:0 20px 60px #0008}
+dialog::backdrop{background:#000a}
+.sosbox{padding:20px}.sosbox .num{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin:12px 0}
+.sosbox .num a{display:block;text-decoration:none;background:var(--deep);color:#fff;border-radius:10px;padding:12px;font:600 30px Oswald,sans-serif}.sosbox .num a small{display:block;font:14px "Source Sans 3",sans-serif;color:#c7dbe5}
+.leaflet-container{font:14px "Source Sans 3",sans-serif}
+@media print{header.top,nav,.noprint,.toast{display:none!important}body{background:#fff;color:#000}.card{border:1px solid #999}}
+</style>
+<main id="app"><p>Cargando…</p></main>
+<dialog id="sos"><div class="sosbox" id="sosIn"></div></dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const KEY='salida-segura-v1';
+const pad=n=>String(n).padStart(2,'0');
+const fmtD=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const parseD=s=>{const[y,m,d]=String(s).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
+const today=()=>fmtD(new Date());
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,9);
+const n1=x=>(Math.round((+x||0)*10)/10).toLocaleString('es-CL');
+const n0=x=>{const r=Math.round(+x||0);return (r||0).toLocaleString('es-CL')};
+const hm=h=>{if(h==null||!isFinite(h))return '—';const m=Math.round(h*60);return Math.floor(m/60)+' h '+pad(m%60)+' min'};
+const clock=min=>{if(min==null||!isFinite(min))return '—';min=((Math.round(min)%1440)+1440)%1440;return pad(Math.floor(min/60))+':'+pad(min%60)};
+const toMin=s=>{const[a,b]=String(s||'07:00').split(':').map(Number);return a*60+(b||0)};
+function toast(t){const d=document.createElement('div');d.className='toast';d.textContent=t;document.body.append(d);setTimeout(()=>d.remove(),2800)}
+const ACT={trek:'Trekking / senderismo',mont:'Montañismo (cumbres sin glaciar)',alta:'Alta montaña (nieve, hielo, > 4.000 m)',kayak:'Kayak (mar, lago o río)',para:'Parapente',moto:'Moto trail / enduro',camp:'Camping / pernocte en base'};
+const NIV={prin:'Principiante',inter:'Intermedio',avan:'Avanzado'};
+
+/* ---------- estado ---------- */
+function blankPlan(){return{id:uid(),nombre:'',act:'trek',dias:1,fecha:today(),hora:'07:30',n:2,nivel:'inter',peso:75,km:10,dmas:600,dmenos:600,altIni:1000,altMax:1600,lat:-33.45,lon:-70.3,integrantes:'',contacto:'',fono:'',vehiculo:'',ropa:'',lugarAviso:'',aviso:false,plb:false,seguro:false,alertaH:2,ruta:[],checks:{},extra:[],wx:null,wxAt:null,miembros:[],email:'',myName:'',myTel:'',net:null}}
+function demoPlan(){return Object.assign(blankPlan(),{demo:true,nombre:'Ejemplo: cumbre de un día en precordillera',act:'mont',dias:1,fecha:fmtD(new Date(Date.now()+2*864e5)),hora:'07:00',n:3,km:14,dmas:1250,dmenos:1250,altIni:1050,altMax:2300,lat:-34.21,lon:-70.53,contacto:'',fono:'',vehiculo:'',ropa:'Chaqueta roja, mochila amarilla'})}
+let S=(()=>{try{const j=JSON.parse(localStorage.getItem(KEY));if(j&&j.plans)return j}catch(e){}return null})();
+if(!S){const p=demoPlan();S={plans:[p],cur:p.id}}
+save();
+const P=()=>S.plans.find(p=>p.id===S.cur)||S.plans[0];
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('No se pudo guardar en este navegador')}}
+
+/* ---------- cálculos ---------- */
+function sun(dateStr,lat,lon){const d=parseD(dateStr),y=d.getFullYear(),day=Math.floor((Date.UTC(y,d.getMonth(),d.getDate())-Date.UTC(y,0,0))/864e5),r=Math.PI/180,g=2*Math.PI/365*(day-1);
+ const eq=229.18*(0.000075+0.001868*Math.cos(g)-0.032077*Math.sin(g)-0.014615*Math.cos(2*g)-0.040849*Math.sin(2*g));
+ const de=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g);
+ const c=Math.cos(90.833*r)/(Math.cos(lat*r)*Math.cos(de))-Math.tan(lat*r)*Math.tan(de);if(c<-1||c>1)return null;const ha=Math.acos(c)/r;
+ const base=Date.UTC(y,d.getMonth(),d.getDate()),rise=new Date(base+(720-4*(lon+ha)-eq)*6e4),set=new Date(base+(720-4*(lon-ha)-eq)*6e4);
+ return{rise:rise.getHours()*60+rise.getMinutes(),set:set.getHours()*60+set.getMinutes()}}
+function calc(p){const k=+p.km||0,up=+p.dmas||0,dn=+p.dmenos||0,dias=Math.max(1,+p.dias||1),n=Math.max(1,+p.n||1);
+ const fN={prin:1.25,inter:1,avan:0.85}[p.nivel]||1;
+ let tH=k/4,tV=up/300+dn/500,din=Math.max(tH,tV)+Math.min(tH,tV)/2,nai=k/5+up/600;
+ if(p.act==='kayak'){din=k/5;nai=k/5}
+ if(p.act==='moto'){din=k/25+up/2000;nai=k/25}
+ const fAlt=p.altMax>3000?1+0.1*(p.altMax-3000)/1000:1,fMoch=dias>1&&p.act!=='moto'?1.15:1,fGr=1+0.03*Math.max(0,n-4),fPau=1.15;
+ const total=din*fN*fAlt*fMoch*fGr*fPau,perDay=total/dias;
+ const s=sun(p.fecha,+p.lat,+p.lon),start=toMin(p.hora),arr=start+perDay*60;
+ const ret=['kayak','moto'].includes(p.act)?0.5:0.4,turn=s?s.set-45-perDay*ret*60:null;
+ const wx=wxDay(p),tMax=wx?.tmax;
+ const lph=(p.act==='moto'?0.6:0.5)+(tMax!=null&&tMax>25?0.25:0)+(p.altMax>3000?0.25:0);
+ const agua=lph*perDay+(dias>1?1.5:0);
+ const met={trek:5.5,mont:6.5,alta:7.5,kayak:5,para:3.5,camp:4,moto:4.5}[p.act]||6;
+ const mov=perDay/fPau,kAct=met*(+p.peso||75)*mov,kDia=kAct+(dias>1?(+p.peso||75)*(24-mov)*1.0:0),comida=dias>1?kDia/4.5:kAct*0.5/4.5;
+ const mochMax=(+p.peso||75)*(dias>1?0.22:0.12);
+ return{din,nai,total,perDay,s,start,arr,turn,lph,agua,kAct,kDia,comida,mochMax,alerta:arr+(+p.alertaH||2)*60,fN,fAlt,fMoch,fGr,dias}}
+function wchill(t,v){return t<=10&&v>=4.8?13.12+0.6215*t-11.37*v**0.16+0.3965*t*v**0.16:t}
+function wxDay(p){const w=p.wx;if(!w?.top?.daily)return null;const i=w.top.daily.time.indexOf(p.fecha);if(i<0)return null;
+ const H=w.top.hourly,idx=H.time.map((t,j)=>t.startsWith(p.fecha)?j:-1).filter(j=>j>=0);const hr=idx.filter(j=>{const h=+H.time[j].slice(11,13);return h>=6&&h<=20});
+ const mx=a=>Math.max(...hr.map(j=>a[j]??-99)),mn=a=>Math.min(...hr.map(j=>a[j]??999));
+ const codes=hr.map(j=>H.weather_code?.[j]);const wc=hr.map(j=>wchill(H.temperature_2m[j],H.wind_speed_10m[j]));
+ return{tmax:w.top.daily.temperature_2m_max[i],tmin:w.top.daily.temperature_2m_min[i],tTopMin:mn(H.temperature_2m),wcMin:Math.min(...wc),wind:mx(H.wind_speed_10m),gust:mx(H.wind_gusts_10m),pp:mx(H.precipitation_probability),fz:H.freezing_level_height?mn(H.freezing_level_height):null,storm:codes.some(c=>c>=95),snow:codes.some(c=>(c>=71&&c<=77)||c===85||c===86),uv:w.top.daily.uv_index_max?.[i]}}
+function risks(p,c){const R=[],add=(pt,t,fix)=>R.push({pt,t,fix});const d=wxDay(p);
+ if(+p.n<2)add(3,'Vas solo.','Sal acompañado; si no puedes, deja la hoja de ruta con hora de alerta precisa y lleva un mensajero satelital.');
+ if(p.act==='moto'&&+p.autonomia>0&&+p.km>0.8*p.autonomia)add(3,`La ruta (${n1(p.km)} km) usa más del 80% de tu autonomía (${n0(p.autonomia)} km).`,'Lleva bidón o planifica dónde cargar combustible: en barro, arena y subidas el consumo aumenta.');
+ if(p.act==='moto'&&!(+p.autonomia>0))add(1,'No indicaste la autonomía de combustible.','Escríbela en «La ruta» para revisar si alcanza.');
+ if(p.nivel==='prin'&&['alta','mont','kayak','para','moto'].includes(p.act))add(3,'Actividad exigente para el nivel del grupo.','Ve con guía o club, o elige una ruta más corta.');
+ if(p.act==='alta')add(2,'Alta montaña: grietas, avalanchas, mal de altura.','Aclimata, usa cordada, casco, crampones y piolet, y revisa el boletín de nieve.');
+ if(c.s&&c.arr>c.s.set-30)add(3,'Llegarías con menos de 30 min de luz o de noche.','Sal más temprano, acorta la ruta o divídela en dos días.');
+ if(c.perDay>9)add(2,'Más de 9 h de actividad por día.','Reparte el recorrido en más días.');
+ if(!p.aviso)add(2,'Aún no has dejado aviso (guardaparques, Carabineros o municipalidad).','Envía la hoja de ruta y marca la casilla cuando lo hagas.');
+ if(!p.contacto||!p.fono)add(1,'Falta el contacto que espera tu regreso.','Escribe nombre y teléfono en la hoja de ruta.');
+ if(!p.plb&&(c.dias>1||p.act==='alta'))add(1,'Sin comunicación satelital en zona sin señal.','Un PLB o mensajero satelital permite pedir ayuda sin cobertura.');
+ if(d){if(d.storm)add(4,'Pronóstico de tormenta eléctrica.','No subas a filos ni cumbres; posterga.');
+  const gw=p.act==='kayak'?[20,30]:p.act==='para'?[20,28]:[40,60];
+  if(p.act==='kayak'&&d.wind>gw[1]||p.act==='para'&&(d.wind>gw[1]||d.gust-d.wind>12))add(4,`Viento fuera de rango (media ${n0(d.wind)}, ráfagas ${n0(d.gust)} km/h).`,'No salgas hoy.');
+  else if(p.act==='kayak'&&d.wind>gw[0]||p.act==='para'&&d.wind>gw[0])add(2,`Viento en el límite (media ${n0(d.wind)} km/h).`,'Solo con experiencia y plan B; acorta el tramo.');
+  else if(!['kayak','para'].includes(p.act)&&d.gust>gw[1])add(3,`Ráfagas de ${n0(d.gust)} km/h en altura.`,'Evita filos expuestos; considera postergar.');
+  else if(!['kayak','para'].includes(p.act)&&d.gust>gw[0])add(1,`Ráfagas de ${n0(d.gust)} km/h.`,'Lleva cortaviento y busca rutas protegidas.');
+  if(d.pp>=60)add(2,`Probabilidad de precipitación de ${n0(d.pp)}%.`,'Capa impermeable, ropa seca de repuesto, y ojo con crecidas de esteros.');
+  if(d.fz!=null&&d.fz<p.altMax)add(2,`Isoterma 0 °C a ${n0(d.fz)} m, bajo tu altura máxima.`,'Habrá nieve o hielo: crampones, piolet y botas adecuadas.');
+  if(d.wcMin<-10)add(2,`Sensación térmica de hasta ${n0(d.wcMin)} °C en altura.`,'Riesgo de congelamiento: guantes, gorro, capa pluma.');
+  if(d.uv>=8)add(1,`Índice UV ${n0(d.uv)} (muy alto).`,'Lentes categoría 3–4, bloqueador 50+, gorro.')}
+ else add(1,'Sin pronóstico cargado.','Abre la pestaña Pronóstico con conexión.');
+ const pts=R.reduce((s,r)=>s+r.pt,0),lvl=R.some(r=>r.pt>=4)||pts>=9?2:pts>=4?1:0;return{R:R.sort((a,b)=>b.pt-a.pt),lvl,pts}}
+
+/* ---------- vistas ---------- */
+const V={};
+const F=(k,l,t,o={})=>{const p=P(),v=p[k]??'';const id='p_'+k;let i;
+ if(t==='select')i=`<select id="${id}" data-k="${k}">${o.opts.map(x=>`<option value="${x[0]}"${String(x[0])===String(v)?' selected':''}>${esc(x[1])}</option>`).join('')}</select>`;
+ else if(t==='textarea')i=`<textarea id="${id}" data-k="${k}" rows="2">${esc(v)}</textarea>`;
+ else i=`<input id="${id}" data-k="${k}" type="${t||'text'}" value="${esc(v)}"${o.min!=null?` min="${o.min}"`:''}${o.step?` step="${o.step}"`:''}${t==='number'?' inputmode="decimal"':''}>`;
+ return `<label class="f${o.wide?' wide':''}">${l}${i}${o.h?`<small>${o.h}</small>`:''}</label>`};
+const CK=(k,l)=>`<label class="c"><input type="checkbox" data-k="${k}"${P()[k]?' checked':''}>${l}</label>`;
+V.plan=()=>{const p=P();return `${p.demo?'<div class="demo">Esta es una salida de ejemplo. Cambia los datos por los tuyos o crea una nueva en «Mis salidas».</div>':''}
+<div class="row"><h2 style="margin:0">${esc(p.nombre||'Nueva salida')}</h2><span class="sp"></span><button class="btn" id="newP">+ Nueva salida</button></div>
+<div class="grid g2" style="margin-top:12px">
+<div class="card"><h3>1 · La actividad</h3><div class="fgrid">
+${F('nombre','Nombre de la salida','text',{wide:1})}${F('act','Actividad','select',{opts:Object.entries(ACT),wide:1})}
+${F('fecha','Fecha de inicio','date')}${F('hora','Hora de salida','time')}${F('dias','Días','number',{min:1,h:'2 o más = pernocte'})}
+${F('n','Personas','number',{min:1})}${F('nivel','Nivel del grupo','select',{opts:Object.entries(NIV)})}${F('peso','Peso corporal promedio (kg)','number',{min:30})}</div>
+<h3 style="margin-top:16px">2 · La ruta</h3><div class="fgrid">
+${F('km','Distancia total (km)','number',{min:0,step:0.1})}${p.act==='moto'?F('autonomia','Autonomía de combustible (km)','number',{min:0,h:'Con el estanque lleno, en tierra'}):''}${F('dmas','Desnivel de subida (m)','number',{min:0})}${F('dmenos','Desnivel de bajada (m)','number',{min:0})}
+${F('altIni','Altitud de inicio (m)','number')}${F('altMax','Altitud máxima (m)','number')}${F('lat','Latitud inicio','number',{step:'any',h:'Ej. −33,45'})}${F('lon','Longitud inicio','number',{step:'any'})}</div>
+<div class="row" style="margin-top:10px"><button class="btn" id="geo">Usar mi ubicación</button><button class="btn" data-go="mapa">Trazar o importar ruta (GPX)</button></div></div>
+<div class="card" id="out"></div></div>
+<div class="card" style="margin-top:14px"><h3>Tu día, de un vistazo</h3><div class="fig" style="min-height:190px"><svg id="dayfig" role="img" aria-label="Línea de tiempo del día"></svg></div><div id="dayTxt" class="muted"></div></div>
+<div class="grid g2" style="margin-top:14px">
+<div class="card"><h3>3 · Hoja de ruta (aviso de salida)</h3><p class="muted"><small>Déjala a una persona que no va contigo y a la administración del lugar, guardaparques o Carabineros. Si no regresas a la hora de alerta, esa persona llama al 133 o al 136.</small></p><div class="fgrid">
+<div class="wide" style="grid-column:1/-1"><b style="font-size:14px">Integrantes (nombre, teléfono con WhatsApp, RUT)</b><div id="mbrs" style="margin-top:6px">${(p.miembros||[]).map((m,i)=>`<div class="row" style="margin-bottom:6px;flex-wrap:nowrap"><input data-m="${i}" data-f="nombre" value="${esc(m.nombre)}" placeholder="Nombre" style="flex:2"><input data-m="${i}" data-f="tel" type="tel" value="${esc(m.tel)}" placeholder="9 1234 5678" style="flex:1.5"><input data-m="${i}" data-f="rut" value="${esc(m.rut||'')}" placeholder="RUT" style="flex:1.2"><button class="btn sm" data-md="${i}" aria-label="Quitar integrante">✕</button></div>`).join('')}</div><button class="btn sm" id="mAdd">+ Agregar integrante</button></div>${F('contacto','Contacto de seguridad (espera tu regreso)','text')}${F('fono','Teléfono del contacto (WhatsApp)','tel')}${F('email','Correo del contacto','email',{h:'Recibe alertas automáticas si usas Grupo en línea'})}
+${F('vehiculo','Vehículo y patente / dónde queda','text')}${F('ropa','Colores de ropa, mochila y carpa','text',{h:'Ayuda a que te encuentren desde el aire'})}${F('lugarAviso','Dónde dejaste el aviso','text',{h:'Guardaparques, retén, municipalidad, registro en línea'})}${F('alertaH','Horas de margen antes de la alerta','number',{min:1})}</div>
+<div style="margin-top:8px">${CK('aviso','Ya dejé el aviso y registro de ingreso')}${CK('plb','Llevamos PLB o mensajero satelital')}${CK('seguro','Tenemos seguro que cubre esta actividad y evacuación')}</div></div>
+<div class="card"><h3>Mensaje listo para enviar</h3><textarea id="hoja" rows="14" readonly style="font-size:14px"></textarea>
+<div class="row noprint" style="margin-top:10px"><button class="btn pri" id="cpH">Copiar</button><a class="btn" id="waH" target="_blank" rel="noopener">Enviar por WhatsApp</a><button class="btn" id="dlH">Descargar .txt</button><button class="btn" id="prH">Imprimir</button></div></div></div>`};
+function drawPlanOut(){const p=P(),c=calc(p),r=risks(p,c),col=['var(--ok)','var(--warn)','var(--bad)'][r.lvl],lab=['Condiciones favorables','Ir con precauciones','No recomendado así'][r.lvl];
+ const d=wxDay(p),Ttop=d?d.tTopMin:null;
+ $('#out').innerHTML=`<div class="risk" style="background:${col}">${['●','▲','■'][r.lvl]} ${lab}<span class="sp"></span><small style="font:14px 'Source Sans 3'">${r.pts} pts</small></div>
+ <div class="grid g4" style="margin-top:12px">
+ <div class="kpi"><div class="l">${c.dias>1?'Actividad por día':'Tiempo estimado'}</div><div class="big">${hm(c.perDay)}</div><div class="m">${c.dias>1?'Total '+hm(c.total)+' en '+c.dias+' días':'Incluye pausas'}</div></div>
+ <div class="kpi"><div class="l">Llegada estimada (fin de ruta)</div><div class="big ${c.s&&c.arr>c.s.set-30?'bad':''}">${clock(c.arr)}</div><div class="m">Puesta de sol ${c.s?clock(c.s.set):'—'}</div></div>
+ <div class="kpi"><div class="l">Hora límite en la cumbre</div><div class="big">${clock(c.turn)}</div><div class="m">Si a esta hora no llegaste al punto más lejano, te devuelves</div></div>
+ <div class="kpi"><div class="l">Agua por persona</div><div class="big">${n1(c.agua)} L</div><div class="m">${c.dias>1?'por día (incluye cocina)':'para el día'} · ${n1(c.lph)} L/h</div></div>
+ <div class="kpi"><div class="l">Energía</div><div class="big">${n0(c.kDia)} kcal</div><div class="m">${c.dias>1?'≈ '+n0(c.comida)+' g de comida por persona/día':'gasto en ruta · lleva ≈ '+n0(c.comida)+' g de colaciones'}</div></div>
+ <div class="kpi"><div class="l">Mochila recomendada</div><div class="big">≤ ${n1(c.mochMax)} kg</div><div class="m">${c.dias>1?'22':'12'}% del peso corporal</div></div>
+ ${Ttop!=null?`<div class="kpi"><div class="l">Mínima en altura</div><div class="big">${n0(Ttop)} °C</div><div class="m">Sensación ${n0(d.wcMin)} °C con viento</div></div>`:''}
+ </div>
+ <h3 style="margin-top:16px">Qué revisar</h3>${r.R.map(x=>`<div class="note ${x.pt>=4?'b':x.pt>=2?'w':''}"><b>${esc(x.t)}</b><br><small>${esc(x.fix)}</small></div>`).join('')||'<div class="note g">Sin alertas. Igual revisa el pronóstico la noche anterior.</div>'}
+ <details style="margin-top:10px"><summary class="muted">Cómo se calcula</summary><div class="formula">Tiempo (norma DIN 33466): horizontal = km ÷ 4 = ${n1((+p.km||0)/4)} h; vertical = subida ÷ 300 + bajada ÷ 500 = ${n1((+p.dmas||0)/300+(+p.dmenos||0)/500)} h
+Base = mayor + mitad del menor = ${hm(c.din)}  (Naismith: ${hm(c.nai)})
+× nivel ${c.fN} × altura ${n1(c.fAlt)} × mochila ${c.fMoch} × grupo ${n1(c.fGr)} × pausas 1,15 = ${hm(c.total)}
+Hora límite en la cumbre = puesta de sol − 45 min − ${p.act==='kayak'?'50':'40'}% del tiempo diario (regreso)
+Agua = ${n1(c.lph)} L/h × horas${c.dias>1?' + 1,5 L de cocina':''} · Energía = MET × peso × horas en movimiento${c.dias>1?' + metabolismo basal':''}
+Temperatura en altura ≈ T base − 6,5 °C por cada 1.000 m · Sensación térmica: fórmula de viento frío (T ≤ 10 °C)</div></details>`;
+ drawDay(p,c);$('#hoja').value=hoja(p,c);$('#waH').href='https://wa.me/?text='+encodeURIComponent(hoja(p,c))}
+function drawDay(p,c){const s=$('#dayfig');if(!s)return;const W=s.clientWidth,H=s.clientHeight;if(!W)return;
+ const st=c.start,end=Math.max(c.alerta,c.s?c.s.set+60:0),a=Math.min(st-30,c.s?c.s.rise-30:st-30),b=Math.max(end+30,c.arr+60),x=m=>24+(m-a)/(b-a)*(W-48);
+ const mk=(m,l,col,y,up)=>m==null||!isFinite(m)?'':`<line x1="${x(m)}" x2="${x(m)}" y1="${y}" y2="96" stroke="${col}" stroke-width="2"/><text x="${x(m)}" y="${up?y-6:y+16}" text-anchor="middle" font-size="${W<520?11:13}" fill="currentColor" font-weight="600">${l} ${clock(m)}</text>`;
+ let sky='';if(c.s)sky=`<rect x="${x(c.s.rise)}" y="70" width="${Math.max(0,x(c.s.set)-x(c.s.rise))}" height="26" fill="#ffd27a" opacity=".45" rx="6"/>`;
+ const ticks=[];for(let h=Math.ceil(a/60);h*60<=b;h++)ticks.push(`<text x="${x(h*60)}" y="${H-6}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".6">${pad(h%24)}</text>`);
+ s.innerHTML=`<rect x="24" y="70" width="${W-48}" height="26" rx="6" fill="#0f2a3d" opacity=".25"/>${sky}<rect x="${x(st)}" y="76" width="${Math.max(2,x(c.arr)-x(st))}" height="14" rx="5" fill="#1f7a99"/>
+ ${mk(st,'Salida','#1f7a99',40,1)}${mk(c.arr,'Llegada','#1f7a99',130)}${mk(c.turn,'Límite cumbre','#ff6a13',22,1)}${c.s?mk(c.s.set,'Sol se pone','#b8860b',150):''}${mk(c.alerta,'Alerta','#b52a1f',40,1)}${W<520?'':ticks.join('')}`;
+ $('#dayTxt').innerHTML=`<small>Franja amarilla: horas de luz${c.s?' ('+clock(c.s.rise)+' a '+clock(c.s.set)+')':''}. Barra azul: actividad del ${c.dias>1?'primer día':'día'}. Si a la hora de alerta no hay noticias, tu contacto llama al 133 (Carabineros) o al 136 (Socorro Andino).</small>`}
+function hoja(p,c){const d=parseD(p.fecha),fin=new Date(d);fin.setDate(fin.getDate()+(+p.dias||1)-1);const f=x=>x.toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});
+ return `HOJA DE RUTA – ${p.nombre||'Salida'}
+Actividad: ${ACT[p.act]}
+Fechas: ${f(d)}${+p.dias>1?' al '+f(fin)+' ('+p.dias+' días, '+(p.dias-1)+' noches)':''}
+Salida: ${p.hora} h · Regreso estimado: ${clock(c.arr)} h${+p.dias>1?' del último día':''}
+HORA DE ALERTA: ${clock(c.alerta)} h. Si no tienes noticias a esa hora, llama al 133 (Carabineros) o 136 (Socorro Andino) y entrega esta hoja.
+Grupo (${p.n} personas, nivel ${NIV[p.nivel].toLowerCase()}):
+${members(p).length?members(p).map(m=>'• '+(m.nombre||'')+(m.rut?' · RUT '+m.rut:'')+(m.tel?' · '+telF(m.tel):'')).join('\n'):(p.integrantes||'—')}
+Ruta: ${n1(p.km)} km, +${n0(p.dmas)} m / −${n0(p.dmenos)} m, de ${n0(p.altIni)} a ${n0(p.altMax)} m s. n. m.
+Punto de inicio: ${(+p.lat).toFixed(5)}, ${(+p.lon).toFixed(5)}  https://www.google.com/maps?q=${(+p.lat).toFixed(5)},${(+p.lon).toFixed(5)}
+Vehículo: ${p.vehiculo||'—'}
+Ropa y equipo visibles: ${p.ropa||'—'}
+Comunicación: ${p.plb?'PLB o mensajero satelital':'teléfono celular'} · Aviso dejado en: ${p.lugarAviso||'—'}
+Contacto de seguridad: ${p.contacto||'—'} ${p.fono?telF(p.fono):''}${p.net?'\nSeguimiento en línea activo (código '+p.net.codigo+'): el contacto ve al grupo en vivo.':''}`}
+
+/* ---------- mapa ---------- */
+let map=null,layers={},gpsW=null,track=[],me=null;
+const R=6371000,rad=x=>x*Math.PI/180;
+const hav=(a,b)=>{const dLa=rad(b[0]-a[0]),dLo=rad(b[1]-a[1]),h=Math.sin(dLa/2)**2+Math.cos(rad(a[0]))*Math.cos(rad(b[0]))*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.sqrt(h))};
+function stats(pts){let d=0,up=0,dn=0,mx=-1e9,mn=1e9,prof=[[0,pts[0]?.[2]]];for(let i=1;i<pts.length;i++){d+=hav(pts[i-1],pts[i]);const e0=pts[i-1][2],e1=pts[i][2];if(e0!=null&&e1!=null){const de=e1-e0;if(de>0)up+=de;else dn-=de}prof.push([d,e1])}
+ pts.forEach(q=>{if(q[2]!=null){mx=Math.max(mx,q[2]);mn=Math.min(mn,q[2])}});return{d,up,dn,mx:mx>-1e9?mx:null,mn:mn<1e9?mn:null,prof,hasE:pts.some(q=>q[2]!=null)}}
+V.mapa=()=>`<div class="row"><h2 style="margin:0">Mapa y ruta</h2><span class="sp"></span><span class="muted" id="netSt"></span></div>
+<div class="row noprint" style="margin:10px 0"><label class="btn">Importar GPX<input type="file" id="gpx" accept=".gpx,application/gpx+xml" hidden></label><button class="btn" id="draw">Dibujar ruta</button><button class="btn" id="undo">Deshacer punto</button><button class="btn" id="clrR">Borrar ruta</button><button class="btn" id="elev">Obtener altitudes</button><button class="btn" id="expG">Exportar GPX</button><button class="btn pri" id="useR">Usar en el plan</button></div>
+<div class="grid g2"><div>${window.L?'<div id="map"></div>':'<canvas id="cv"></canvas>'}<p class="muted"><small>${window.L?'Toca «Dibujar ruta» y luego el mapa para agregar puntos. Capas: topográfica, calles y satélite.':'Sin conexión: se muestra la ruta y tu posición sobre una cuadrícula. El GPS funciona sin internet.'}</small></p></div>
+<div><div class="card"><h3>Ruta</h3><div class="grid g4" id="rStats"></div><div class="fig prof"><svg id="prof" role="img" aria-label="Perfil de elevación"></svg></div></div>
+<div class="card" style="margin-top:14px"><h3>GPS y navegación</h3><div class="row"><button class="btn org" id="gpsB">${gpsW!=null?'Detener GPS':'Activar GPS'}</button><button class="btn" id="cv2">Vista sin mapa base</button><button class="btn" id="expT">Exportar mi recorrido</button></div><div id="gpsInfo" style="margin-top:10px" class="muted">El GPS no necesita señal de celular. Mantén la pantalla encendida y lleva batería externa.</div></div>
+<div class="note"><b>Mapas sin internet:</b> con la app instalada, las zonas del mapa que ya viste quedan guardadas. Antes de salir, recorre la ruta en el mapa con wifi y acércate en los tramos clave. Para mapas completos sin conexión, exporta el GPX a OsmAnd, Organic Maps, Gaia GPS o Wikiloc.</div></div></div>`;
+function initMap(){const p=P();$('#netSt').textContent=navigator.onLine?'En línea':'Sin conexión';
+ if(window.L&&$('#map')){map=L.map('map',{zoomControl:true}).setView([+p.lat||-33.45,+p.lon||-70.6],12);
+  const topo=L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap, SRTM · estilo © OpenTopoMap (CC-BY-SA)'}).addTo(map);
+  const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+  const sat=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:18,attribution:'Imágenes © Esri'});
+  L.control.layers({'Topográfico':topo,'Calles':osm,'Satélite':sat}).addTo(map);L.control.scale({imperial:false}).addTo(map);
+  layers.route=L.polyline([],{color:'#ff6a13',weight:5}).addTo(map);layers.track=L.polyline([],{color:'#1f7a99',weight:4,dashArray:'6 6'}).addTo(map);layers.pts=L.layerGroup().addTo(map);layers.me=L.circleMarker([0,0],{radius:8,color:'#fff',weight:3,fillColor:'#1f7a99',fillOpacity:1});layers.acc=L.circle([0,0],{radius:1,color:'#1f7a99',weight:1,fillOpacity:.1});
+  map.on('click',e=>{if(!drawing)return;P().ruta.push([e.latlng.lat,e.latlng.lng,null]);save();refreshRoute()});
+  refreshRoute(true)}else{drawCanvas()}
+ updGps()}
+let drawing=false,cvMode=false;
+function refreshRoute(fit){const p=P(),st=p.ruta.length?stats(p.ruta):null;
+ if(map&&!cvMode){layers.route.setLatLngs(p.ruta.map(q=>[q[0],q[1]]));layers.pts.clearLayers();if(p.ruta.length){L.circleMarker(p.ruta[0],{radius:7,color:'#fff',weight:2,fillColor:'#227a4a',fillOpacity:1}).bindTooltip('Inicio').addTo(layers.pts);L.circleMarker(p.ruta[p.ruta.length-1],{radius:7,color:'#fff',weight:2,fillColor:'#b52a1f',fillOpacity:1}).bindTooltip('Fin').addTo(layers.pts);if(fit&&p.ruta.length>1)map.fitBounds(layers.route.getBounds(),{padding:[20,20]})}layers.track.setLatLngs(track.map(q=>[q[0],q[1]]))}else drawCanvas();
+ $('#rStats').innerHTML=st?[['Distancia',n1(st.d/1000)+' km'],['Subida',st.hasE?'+'+n0(st.up)+' m':'—'],['Bajada',st.hasE?'−'+n0(st.dn)+' m':'—'],['Altitud máx.',st.mx!=null?n0(st.mx)+' m':'—']].map(x=>`<div class="kpi"><div class="l">${x[0]}</div><div class="big" style="font-size:26px">${x[1]}</div></div>`).join(''):'<p class="muted">Importa un GPX o dibuja la ruta.</p>';
+ drawProf(st)}
+function drawProf(st,id){const s=$('#'+(id||'prof'));if(!s)return;const W=s.clientWidth,H=s.clientHeight;if(!W)return;if(!st||!st.hasE){s.innerHTML=`<text x="${W/2}" y="${H/2}" text-anchor="middle" fill="currentColor" opacity=".6" font-size="14">${st?'Pulsa «Obtener altitudes» para ver el perfil':'Sin perfil'}</text>`;return}
+ const pr=st.prof.filter(q=>q[1]!=null),mx=st.mx,mn=st.mn,rg=Math.max(50,mx-mn),x=d=>40+d/st.d*(W-52),y=e=>H-22-(e-mn)/rg*(H-40);
+ const path=pr.map((q,i)=>(i?'L':'M')+x(q[0]).toFixed(1)+' '+y(q[1]).toFixed(1)).join(' ');
+ s.innerHTML=`<path d="${path} L${x(pr[pr.length-1][0])} ${H-22} L${x(0)} ${H-22}Z" fill="#1f7a99" opacity=".18"/><path d="${path}" fill="none" stroke="#1f7a99" stroke-width="2.5"/>
+ <text x="4" y="${y(mx)+4}" font-size="11" fill="currentColor">${n0(mx)} m</text><text x="4" y="${y(mn)}" font-size="11" fill="currentColor">${n0(mn)} m</text><text x="${W-12}" y="${H-6}" text-anchor="end" font-size="11" fill="currentColor">${n1(st.d/1000)} km</text>
+ ${me&&P().ruta.length&&!id?(()=>{const k=nearest(me);return k?`<circle cx="${x(k.along)}" cy="${y(k.ele??mn)}" r="6" fill="#ff6a13" stroke="#fff" stroke-width="2"/>`:''})():''}`}
+function nearest(pos){const r=P().ruta;if(r.length<2)return null;const k=Math.cos(rad(pos[0])),xy=q=>[(q[1]-pos[1])*k*111320,(q[0]-pos[0])*111320];let best=null,acc=0;
+ for(let i=1;i<r.length;i++){const A=xy(r[i-1]),B=xy(r[i]),dx=B[0]-A[0],dy=B[1]-A[1],L2=dx*dx+dy*dy,seg=Math.sqrt(L2);let t=L2?-(A[0]*dx+A[1]*dy)/L2:0;t=Math.max(0,Math.min(1,t));const px=A[0]+t*dx,py=A[1]+t*dy,d=Math.hypot(px,py);
+  if(!best||d<best.d){const e0=r[i-1][2],e1=r[i][2];best={d,i,along:acc+t*seg,ele:e0!=null&&e1!=null?e0+(e1-e0)*t:e1}}acc+=seg}
+ best.rest=acc-best.along;return best}
+function drawCanvas(){const c=$('#cv')||(()=>{if(!$('#map'))return null;const cv=document.createElement('canvas');cv.id='cv';$('#map').replaceWith(cv);return cv})();if(!c)return;
+ const W=c.clientWidth,H=c.clientHeight,dpr=devicePixelRatio||1;c.width=W*dpr;c.height=H*dpr;const g=c.getContext('2d');g.scale(dpr,dpr);
+ const dark=matchMedia('(prefers-color-scheme: dark)').matches&&document.documentElement.dataset.theme!=='light';g.fillStyle=dark?'#10202c':'#eef3f5';g.fillRect(0,0,W,H);
+ const pts=[...P().ruta,...track,...(me?[me]:[])];if(!pts.length){g.fillStyle='#777';g.font='15px sans-serif';g.fillText('Sin ruta ni posición',20,30);return}
+ let la0=Math.min(...pts.map(q=>q[0])),la1=Math.max(...pts.map(q=>q[0])),lo0=Math.min(...pts.map(q=>q[1])),lo1=Math.max(...pts.map(q=>q[1]));
+ const k=Math.cos(rad((la0+la1)/2)),sx=(lo1-lo0)*k||0.005,sy=(la1-la0)||0.005,sc=Math.min((W-40)/sx,(H-40)/sy);
+ const X=q=>20+((q[1]-lo0)*k)*sc+((W-40)-sx*sc)/2,Y=q=>H-20-(q[0]-la0)*sc-((H-40)-sy*sc)/2;
+ g.strokeStyle=dark?'#22394a':'#d6e1e6';g.lineWidth=1;const m=111320*sy/(H-40)*100;for(let i=0;i<W;i+=50){g.beginPath();g.moveTo(i,0);g.lineTo(i,H);g.stroke()}for(let j=0;j<H;j+=50){g.beginPath();g.moveTo(0,j);g.lineTo(W,j);g.stroke()}
+ const line=(a,col,w,dash)=>{if(a.length<2)return;g.setLineDash(dash||[]);g.strokeStyle=col;g.lineWidth=w;g.beginPath();a.forEach((q,i)=>i?g.lineTo(X(q),Y(q)):g.moveTo(X(q),Y(q)));g.stroke();g.setLineDash([])};
+ line(P().ruta,'#ff6a13',4);line(track,'#1f7a99',3,[6,6]);
+ if(me){g.fillStyle='#1f7a99';g.strokeStyle='#fff';g.lineWidth=3;g.beginPath();g.arc(X(me),Y(me),8,0,7);g.fill();g.stroke()}
+ g.fillStyle=dark?'#ddd':'#123';g.font='600 14px sans-serif';g.fillText('N ↑',W-40,24);const mpp=1/sc*111320;g.fillRect(16,H-14,100,3);g.font='12px sans-serif';g.fillText(n0(mpp*100)+' m',16,H-20)}
+function updGps(){const el=$('#gpsInfo');if(!el)return;if(!me){return}const k=nearest(me);
+ const dms=(v,p,n)=>{const a=Math.abs(v),d=Math.floor(a),m=(a-d)*60;return d+'° '+m.toFixed(3)+"' "+(v<0?n:p)};
+ el.innerHTML=`<div class="big" style="font-size:24px">${me[0].toFixed(5)}, ${me[1].toFixed(5)}</div><div>${dms(me[0],'N','S')} · ${dms(me[1],'E','O')}</div><div>Altitud GPS ${me[2]!=null?n0(me[2])+' m':'—'} · precisión ±${n0(me[3])} m · ${track.length} puntos grabados</div>
+ ${k?`<div class="note ${k.d>100?'b':'g'}" style="margin-top:8px">${k.d>100?'<b>Fuera de ruta:</b> estás a '+n0(k.d)+' m del trazado. Detente y reubícate antes de seguir.':'En ruta (a '+n0(k.d)+' m del trazado).'} Faltan ${n1(k.rest/1000)} km.</div>`:''}`}
+function gpsToggle(){if(gpsW!=null){navigator.geolocation.clearWatch(gpsW);gpsW=null;render();return}
+ if(!navigator.geolocation){toast('Este navegador no tiene GPS disponible');return}
+ gpsW=navigator.geolocation.watchPosition(pos=>{const c=pos.coords;me=[c.latitude,c.longitude,c.altitude,c.accuracy];const last=track[track.length-1];if(!last||hav(last,me)>10)track.push([c.latitude,c.longitude,c.altitude,Date.now()]);
+  sharePos();if(map&&!cvMode){layers.me.setLatLng([me[0],me[1]]).addTo(map);layers.acc.setLatLng([me[0],me[1]]).setRadius(c.accuracy).addTo(map);layers.track.setLatLngs(track.map(q=>[q[0],q[1]]))}else drawCanvas();updGps();drawProf(P().ruta.length?stats(P().ruta):null)},
+  e=>toast('GPS: '+(e.code===1?'permiso denegado':'sin señal todavía')),{enableHighAccuracy:true,maximumAge:5000,timeout:30000});
+ $('#gpsB').textContent='Detener GPS'}
+function parseGPX(txt){const x=new DOMParser().parseFromString(txt,'application/xml');let n=[...x.getElementsByTagName('trkpt')];if(!n.length)n=[...x.getElementsByTagName('rtept')];
+ return n.map(e=>{const el=e.getElementsByTagName('ele')[0];return[+e.getAttribute('lat'),+e.getAttribute('lon'),el?+el.textContent:null]}).filter(q=>isFinite(q[0])&&isFinite(q[1]))}
+function toGPX(pts,name){return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Salida Segura" xmlns="http://www.topografix.com/GPX/1/1"><trk><name>${esc(name)}</name><trkseg>\n${pts.map(q=>`<trkpt lat="${q[0]}" lon="${q[1]}">${q[2]!=null?`<ele>${Math.round(q[2])}</ele>`:''}${q[3]>1e12?`<time>${new Date(q[3]).toISOString()}</time>`:''}</trkpt>`).join('\n')}\n</trkseg></trk></gpx>`}
+async function getElev(){const r=P().ruta;if(r.length<2){toast('Primero dibuja la ruta');return}
+ let pts=[];for(let i=1;i<r.length;i++){const a=r[i-1],b=r[i],n=Math.max(1,Math.round(hav(a,b)/120));for(let j=0;j<n;j++)pts.push([a[0]+(b[0]-a[0])*j/n,a[1]+(b[1]-a[1])*j/n,null])}pts.push([...r[r.length-1]]);
+ if(pts.length>500){const k=pts.length/500;pts=Array.from({length:500},(_,i)=>pts[Math.floor(i*k)]).concat([pts[pts.length-1]])}
+ try{for(let i=0;i<pts.length;i+=100){const ch=pts.slice(i,i+100);const u=`https://api.open-meteo.com/v1/elevation?latitude=${ch.map(q=>q[0].toFixed(5)).join(',')}&longitude=${ch.map(q=>q[1].toFixed(5)).join(',')}`;const j=await (await fetch(u)).json();j.elevation.forEach((e,k)=>ch[k][2]=e)}
+  P().ruta=pts;save();refreshRoute();toast('Altitudes obtenidas (modelo de terreno de 90 m)')}catch(e){toast('Se necesita conexión para obtener altitudes')}}
+
+/* ---------- pronóstico ---------- */
+const WC=c=>c==null?'—':c===0?'Despejado':c<=2?'Poco nuboso':c===3?'Nublado':c<=48?'Niebla':c<=57?'Llovizna':c<=67?'Lluvia':c<=77?'Nieve':c<=82?'Chubascos':c<=86?'Chubascos de nieve':'Tormenta eléctrica';
+const WI=c=>{const sunC='<circle cx="20" cy="18" r="8" fill="#f5b400"/>',cl='<path d="M10 30a7 7 0 0 1 2-13 9 9 0 0 1 17 2 6 6 0 0 1 1 11z" fill="#9fb3bf"/>';
+ return `<svg width="44" height="40" viewBox="0 0 40 40" aria-hidden="true">${c<=1?sunC:c<=3?sunC+cl:cl}${c>=51&&c<=67||c>=80&&c<=82?'<path d="M14 33l-2 5M21 33l-2 5M28 33l-2 5" stroke="#1f7a99" stroke-width="2.5"/>':''}${c>=71&&c<=77||c===85||c===86?'<g fill="#1f7a99"><circle cx="13" cy="35" r="2"/><circle cx="21" cy="37" r="2"/><circle cx="29" cy="35" r="2"/></g>':''}${c>=95?'<path d="M21 30l-4 7h4l-2 3" stroke="#ff6a13" stroke-width="2.5" fill="none"/>':''}</svg>`};
+let wxSel=null;
+V.clima=()=>{const p=P(),w=p.wx;return `<div class="row"><h2 style="margin:0">Pronóstico para tu ruta</h2><span class="sp"></span><button class="btn pri" id="wxB">Actualizar pronóstico</button></div>
+<p class="muted">Punto ${(+p.lat).toFixed(3)}, ${(+p.lon).toFixed(3)} · calculado a ${n0(p.altMax)} m (altitud máxima) y ${n0(p.altIni)} m (inicio). ${p.wxAt?'Descargado el '+new Date(p.wxAt).toLocaleString('es-CL',{dateStyle:'medium',timeStyle:'short'})+' — queda guardado para consultarlo sin señal.':''}</p>
+${w?`<div class="wx" id="wxDays">${w.top.daily.time.map((t,i)=>`<button data-wd="${t}" class="${t===(wxSel||p.fecha)?'on':''}"><b>${parseD(t).toLocaleDateString('es-CL',{weekday:'short',day:'numeric'})}</b>${t===p.fecha?' · tu salida':''}<br>${WI(w.top.daily.weather_code[i])}<br><span>${n0(w.top.daily.temperature_2m_min[i])}° / ${n0(w.top.daily.temperature_2m_max[i])}°</span><br><small class="muted">Ráfagas ${n0(w.top.daily.wind_gusts_10m_max[i])} km/h · ${n0(w.top.daily.precipitation_sum[i])} mm</small></button>`).join('')}</div>
+<div class="grid g2" style="margin-top:14px"><div class="card"><h3>Temperatura en altura y sensación térmica (°C)</h3><div class="fig"><svg id="c1"></svg></div></div><div class="card"><h3>Viento medio y ráfagas (km/h)</h3><div class="fig"><svg id="c2"></svg></div></div>
+<div class="card"><h3>Probabilidad de precipitación (%)</h3><div class="fig"><svg id="c3"></svg></div></div><div class="card"><h3>Isoterma 0 °C vs tu altura máxima (m)</h3><div class="fig"><svg id="c4"></svg></div></div></div>
+<div class="card" style="margin-top:14px"><h3>Recomendaciones para ${esc(ACT[p.act].toLowerCase())}</h3><div id="wxRec"></div></div>`:`<div class="note w">Aún no hay pronóstico. Con conexión, pulsa «Actualizar pronóstico» (fuente: Open-Meteo, modelos globales y regionales, 7 días).</div>`}
+<div class="card" style="margin-top:14px"><h3>Fuentes oficiales para confirmar</h3><p>El pronóstico automático es una guía. Confírmalo siempre con la Dirección Meteorológica de Chile y revisa alertas y avisos vigentes.</p><div class="row"><a class="btn" href="https://www.meteochile.gob.cl" target="_blank" rel="noopener">meteochile.gob.cl</a><a class="btn" href="https://www.windy.com/${(+p.lat).toFixed(3)}/${(+p.lon).toFixed(3)}" target="_blank" rel="noopener">Windy en tu punto</a><a class="btn" href="https://senapred.cl" target="_blank" rel="noopener">Alertas Senapred</a></div></div>`};
+async function fetchWx(){const p=P();const q=(e)=>`https://api.open-meteo.com/v1/forecast?latitude=${(+p.lat).toFixed(4)}&longitude=${(+p.lon).toFixed(4)}&elevation=${Math.round(e)}&hourly=temperature_2m,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,freezing_level_height,cloud_cover,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,wind_gusts_10m_max,uv_index_max,sunrise,sunset&timezone=auto&forecast_days=7&wind_speed_unit=kmh`;
+ try{const[a,b]=await Promise.all([fetch(q(p.altMax)).then(r=>r.json()),fetch(q(p.altIni)).then(r=>r.json())]);if(a.error)throw a;p.wx={top:a,base:b};p.wxAt=Date.now();save();render();toast('Pronóstico actualizado')}catch(e){toast('Sin conexión: se muestra el último pronóstico guardado')}}
+function lineChart(id,series,o={}){const s=$('#'+id);if(!s)return;const W=s.clientWidth,H=s.clientHeight;if(!W)return;const all=series.flatMap(x=>x.v).filter(v=>v!=null&&isFinite(v));if(!all.length){s.innerHTML='';return}
+ let mn=o.min??Math.min(...all),mx=o.max??Math.max(...all);if(o.ref!=null){mn=Math.min(mn,o.ref);mx=Math.max(mx,o.ref)}if(mx-mn<1)mx=mn+1;const pd=(mx-mn)*0.08;mn-=o.min!=null?0:pd;mx+=o.max!=null?0:pd;
+ const n=series[0].v.length,x=i=>36+i/(n-1)*(W-46),y=v=>12+(mx-v)/(mx-mn)*(H-36);
+ let g='';for(let k=0;k<=3;k++){const v=mn+(mx-mn)*k/3;g+=`<line x1="36" x2="${W-10}" y1="${y(v)}" y2="${y(v)}" stroke="currentColor" opacity=".12"/><text x="32" y="${y(v)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".7">${n0(v)}</text>`}
+ const lbl=o.labels||[];for(let i=0;i<n;i+=W<520?6:3)g+=`<text x="${x(i)}" y="${H-6}" text-anchor="middle" font-size="11" fill="currentColor" opacity=".7">${lbl[i]??''}</text>`;
+ if(o.band)g+=`<rect x="${x(o.band[0])}" y="12" width="${Math.max(0,x(o.band[1])-x(o.band[0]))}" height="${H-36}" fill="#ff6a13" opacity=".09"/>`;
+ if(o.ref!=null)g+=`<line x1="36" x2="${W-10}" y1="${y(o.ref)}" y2="${y(o.ref)}" stroke="#b52a1f" stroke-dasharray="5 4" stroke-width="2"/><text x="${W-12}" y="${y(o.ref)-5}" text-anchor="end" font-size="12" fill="#b52a1f" font-weight="600">${o.refL||''}</text>`;
+ series.forEach(se=>{const d=se.v.map((v,i)=>v==null?'':(i&&se.v[i-1]!=null?'L':'M')+x(i).toFixed(1)+' '+y(v).toFixed(1)).join(' ');if(se.area)g+=`<path d="${d} L${x(n-1)} ${y(mn)} L${x(0)} ${y(mn)}Z" fill="${se.c}" opacity=".2"/>`;g+=`<path d="${d}" fill="none" stroke="${se.c}" stroke-width="2.4"${se.dash?' stroke-dasharray="5 4"':''}/>`;
+  const li=se.v.length-1;g+=`<text x="${x(Math.max(0,li-2))}" y="${y(se.v[li]??mn)-8}" text-anchor="end" font-size="12" font-weight="600" fill="${se.c}">${se.name}</text>`});
+ s.innerHTML=g}
+function drawWx(){const p=P(),w=p.wx;if(!w)return;const day=wxSel||p.fecha,H=w.top.hourly,idx=H.time.map((t,i)=>t.startsWith(day)?i:-1).filter(i=>i>=0);if(!idx.length){$('#wxRec').innerHTML='<p class="muted">La fecha de tu salida está fuera de los 7 días del pronóstico.</p>';return}
+ const pick=a=>idx.map(i=>a?.[i]??null),lab=idx.map(i=>H.time[i].slice(11,13)),t=pick(H.temperature_2m),ws=pick(H.wind_speed_10m),wg=pick(H.wind_gusts_10m),pp=pick(H.precipitation_probability),fz=pick(H.freezing_level_height),tb=idx.map(i=>w.base.hourly.temperature_2m[i]);
+ const c=calc(p),band=day===p.fecha?[Math.floor(c.start/60),Math.min(23,Math.ceil(c.arr/60))]:null;
+ lineChart('c1',[{v:t,c:'#1f7a99',name:'Altura'},{v:t.map((v,i)=>wchill(v,ws[i])),c:'#6b4fa0',name:'Sensación',dash:1},{v:tb,c:'#c98500',name:'Inicio'}],{labels:lab,band,ref:0,refL:'0 °C'});
+ lineChart('c2',[{v:ws,c:'#1f7a99',name:'Media',area:1},{v:wg,c:'#ff6a13',name:'Ráfagas'}],{labels:lab,band,min:0});
+ lineChart('c3',[{v:pp,c:'#1f7a99',name:'',area:1}],{labels:lab,band,min:0,max:100});
+ lineChart('c4',[{v:fz,c:'#1f7a99',name:'Isoterma 0'}],{labels:lab,band,ref:+p.altMax,refL:'Tu altura máx.'});
+ const old={...p};const tmp=Object.assign({},p,{fecha:day});const r=risks(tmp,calc(tmp)).R.filter(x=>!/aviso|contacto|satelital|solo|nivel|Alta montaña|luz|9 h/.test(x.t));
+ const extra={kayak:'Referencia: sobre 20 km/h (≈11 nudos) de viento sostenido el mar o lago se vuelve exigente; sobre 30 km/h no se sale. Navega con luz natural y cerca de la costa.',para:'Referencia: viento sostenido entre 10 y 20 km/h y diferencia ráfaga–media menor a 10 km/h. Cúmulos de gran desarrollo o tormenta: no se vuela. Decide siempre con tu instructor o club.',alta:'Revisa también el riesgo de avalanchas y deja la cumbre antes del mediodía si hay convección.',moto:'Con lluvia: barro, menos adherencia y esteros crecidos que pueden cortar el regreso. Con calor, el equipo de protección aumenta la sudoración: hidrátate más.'}[p.act];
+ $('#wxRec').innerHTML=(r.map(x=>`<div class="note ${x.pt>=4?'b':x.pt>=2?'w':''}"><b>${esc(x.t)}</b><br><small>${esc(x.fix)}</small></div>`).join('')||'<div class="note g">Sin alertas meteorológicas para este día y actividad.</div>')+(extra?`<p class="muted"><small>${extra}</small></p>`:'')}
+
+/* ---------- equipo ---------- */
+const GEAR=[
+['Los 10 esenciales',[['map','Mapa o track offline y brújula',100,'all'],['luz','Linterna frontal y pilas de repuesto',90,'all'],['sol','Lentes UV, bloqueador 50+ y gorro',150,'all'],['bot','Botiquín personal',300,'all'],['nav','Cuchillo o multiherramienta',80,'all'],['enc','Encendedor y fósforos impermeables (emergencia)',30,'all'],['man','Manta térmica o bivy de emergencia',120,'all'],['rop','Capa de abrigo extra',350,'all'],['fil','Filtro o pastillas para agua',80,'all'],['com','Comida de reserva',300,'all']]],
+['Comunicación y emergencia',[['tel','Teléfono cargado y batería externa',250,'all'],['sil','Silbato',10,'all'],['plb','PLB o mensajero satelital',120,'remote'],['rad','Radio VHF/UHF',250,'kayak,para,alta']]],
+['Ropa por capas',[['c1','Primera capa térmica (sintética o lana)',200,'all'],['c2','Capa media (polar o sintética)',350,'all'],['c3','Chaqueta impermeable y cortaviento',400,'all'],['gua','Guantes',80,'all'],['gor','Gorro de abrigo',60,'all'],['cal','Calcetines de repuesto',80,'all'],['plu','Chaqueta de pluma o sintética',450,'alta,multi']]],
+['Agua y comida',[['bot2','Botellas o bolsa de hidratación',150,'all'],['col','Colaciones (frutos secos, barras)',300,'all']]],
+['Campamento (pernocte)',[['car','Carpa',2200,'multi','sh'],['sac','Saco de dormir (temperatura confort ≤ mínima esperada)',1200,'multi'],['ais','Aislante',450,'multi'],['coc','Cocinilla y gas',450,'multi','sh'],['oll','Olla, cubiertos y taza',300,'multi','sh'],['lin','Linterna de campamento',100,'multi','sh'],['bas','Bolsas para traer TODA la basura',30,'multi'],['pal','Pala pequeña para desechos',80,'multi','sh'],['hig','Papel higiénico y alcohol gel',120,'multi']]],
+['Alta montaña',[['cas','Casco',350,'alta,mont'],['cra','Crampones',900,'alta'],['pio','Piolet',450,'alta'],['arn','Arnés y cordada',600,'alta'],['len4','Lentes categoría 4',60,'alta'],['pol','Polainas',200,'alta']]],
+['Kayak',[['cha','Chaleco salvavidas (puesto siempre)',0,'kayak'],['fal','Faldón',400,'kayak'],['rem','Remo de repuesto',900,'kayak','sh'],['ach','Achicador o bomba',300,'kayak'],['est','Bolsas estancas',200,'kayak'],['neo','Traje térmico o neopreno',0,'kayak'],['cue','Cuerda de rescate en bolsa',500,'kayak','sh'],['esp','Espejo de señales',50,'kayak']]],
+['Moto trail',[['mcas','Casco homologado y antiparras',0,'moto'],['mbot','Botas de enduro',0,'moto'],['mpet','Peto, rodilleras y coderas',0,'moto'],['mgua','Guantes de moto',0,'moto'],['mher','Herramientas y despinche (parches, cámara, bombín o CO₂, desmontadores)',1500,'moto','sh'],['mesl','Eslabón de cadena, amarras plásticas y cinta',150,'moto','sh'],['mcom','Combustible extra (bidón) según autonomía',0,'moto','sh'],['mrem','Correa o cuerda de remolque',600,'moto','sh'],['mdoc','Licencia clase C, permiso de circulación, SOAP y revisión técnica',50,'moto']]],
+['Parapente',[['vel','Vela, silla y reserva (plegado vigente)',0,'para'],['casp','Casco homologado',0,'para'],['var','Variómetro / GPS',150,'para'],['gan','Cuchillo gancho',30,'para'],['gp','Guantes de vuelo',100,'para']]]];
+function gearFor(p){const t=p.act,multi=+p.dias>1||t==='camp',remote=multi||t==='alta';return GEAR.map(([g,it])=>[g,it.filter(i=>{const w=i[3].split(',');return w.includes('all')||w.includes(t)||(multi&&w.includes('multi'))||(remote&&w.includes('remote'))})]).filter(x=>x[1].length)}
+V.equipo=()=>{const p=P(),G=gearFor(p);return `<div class="row"><h2 style="margin:0">Equipo</h2><span class="sp"></span><button class="btn noprint" onclick="print()">Imprimir lista</button></div><p class="muted">Lista para ${esc(ACT[p.act].toLowerCase())}, ${p.dias} día(s), ${p.n} persona(s). Los ítems compartidos se dividen entre el grupo.</p>
+<div class="card" id="gSum" style="margin-bottom:14px"></div>
+<div class="grid g3">${G.map(([g,it])=>`<div class="card"><h3>${g}</h3>${it.map(i=>`<label class="chk"><input type="checkbox" data-g="${i[0]}"${p.checks[i[0]]?' checked':''}><span>${esc(i[1])}${i[4]?' <small class="muted">(compartido)</small>':''}</span><span class="w">${i[2]?n0(i[2])+' g':'puesto'}</span></label>`).join('')}</div>`).join('')}
+<div class="card"><h3>Mis ítems</h3>${p.extra.map((e,k)=>`<label class="chk"><input type="checkbox" data-x="${k}"${e.ok?' checked':''}><span>${esc(e.n)}</span><span class="w">${n0(e.g)} g <button class="btn sm" data-xd="${k}" aria-label="Quitar">✕</button></span></label>`).join('')}
+<div class="row" style="margin-top:8px"><input id="xN" placeholder="Ítem" style="flex:2"><input id="xG" type="number" placeholder="g" style="flex:1"><button class="btn" id="xAdd">Agregar</button></div></div></div>
+<p class="muted" style="margin-top:12px"><small>Agua: 1 L = 1 kg. Comida para pernocte: ≈ ${n0(calc(p).comida)} g por persona por día.</small></p>`};
+function gearSum(){const p=P(),c=calc(p),G=gearFor(p).flatMap(x=>x[1]);const n=Math.max(1,+p.n);
+ const w=G.reduce((s,i)=>s+(i[4]?i[2]/n:i[2]),0)+p.extra.reduce((s,e)=>s+(+e.g||0),0);const agua=Math.min(c.agua,3)*1000,com=c.comida*(+p.dias||1)*(+p.dias>1?1:0.5);
+ const tot=(w+agua+com)/1000,ok=G.filter(i=>p.checks[i[0]]).length+p.extra.filter(e=>e.ok).length,all=G.length+p.extra.length,pc=all?Math.round(ok/all*100):0;
+ $('#gSum').innerHTML=`<div class="grid g4"><div class="kpi"><div class="l">Listo</div><div class="big">${pc}%</div><div class="m">${ok} de ${all} ítems</div></div><div class="kpi"><div class="l">Peso estimado por persona</div><div class="big ${tot>c.mochMax?'bad':'ok'}">${n1(tot)} kg</div><div class="m">Equipo ${n1(w/1000)} + agua ${n1(agua/1000)} + comida ${n1(com/1000)}</div></div><div class="kpi"><div class="l">Máximo recomendado</div><div class="big">${n1(c.mochMax)} kg</div><div class="m">${tot>c.mochMax?'Reduce peso o reparte carga':'Dentro del rango'}</div></div></div><div style="height:10px;background:var(--line);border-radius:6px;margin-top:10px;overflow:hidden"><i style="display:block;height:100%;width:${pc}%;background:var(--ok)"></i></div>`}
+
+/* ---------- guía ---------- */
+const IL={
+capas:`<svg viewBox="0 0 360 200"><g font-family="Source Sans 3,sans-serif" font-size="13" fill="currentColor"><circle cx="90" cy="40" r="18" fill="#e7c9a9"/><path d="M60 64h60l10 70H50z" fill="#c98500" opacity=".85"/><path d="M66 64h48l8 64H58z" fill="#1f7a99"/><path d="M72 64h36l6 58H66z" fill="#7cc4a0"/><rect x="62" y="134" width="22" height="50" rx="5" fill="#33495a"/><rect x="96" y="134" width="22" height="50" rx="5" fill="#33495a"/>
+<line x1="112" y1="80" x2="170" y2="50" stroke="currentColor"/><text x="174" y="46"><tspan font-weight="700">1 · Primera capa</tspan><tspan x="174" dy="16">saca el sudor; nunca algodón</tspan></text><line x1="118" y1="100" x2="170" y2="100" stroke="currentColor"/><text x="174" y="96"><tspan font-weight="700">2 · Capa media</tspan><tspan x="174" dy="16">abriga: polar, lana, pluma</tspan></text><line x1="124" y1="124" x2="170" y2="150" stroke="currentColor"/><text x="174" y="146"><tspan font-weight="700">3 · Capa externa</tspan><tspan x="174" dy="16">corta viento y agua</tspan></text></g></svg>`,
+camp:`<svg viewBox="0 0 360 210"><g font-family="Source Sans 3,sans-serif" font-size="12" fill="currentColor"><rect width="360" height="210" fill="#cfe7f1" opacity=".35"/><path d="M0 150 C60 140 90 120 150 118 L250 118 C290 118 310 140 360 150 L360 210 L0 210Z" fill="#8fb38a"/><path d="M0 182 C80 176 120 190 200 188 C260 186 300 176 360 180 L360 210 L0 210Z" fill="#1f7a99" opacity=".8"/><text x="250" y="202" fill="#fff">estero</text>
+<path d="M170 118 L195 92 L220 118Z" fill="#ff6a13"/><line x1="195" y1="92" x2="195" y2="118" stroke="#fff"/><path d="M300 148 L300 92 M300 104 L318 92 M300 116 L284 102" stroke="#6b5640" stroke-width="4"/><text x="276" y="84">rama seca: lejos</text>
+<path d="M20 60 h60 m-12 -6 l12 6 l-12 6" stroke="#1f7a99" stroke-width="3" fill="none"/><text x="20" y="50">viento</text><line x1="195" y1="126" x2="195" y2="176" stroke="currentColor" stroke-dasharray="4 3"/><text x="200" y="158">≥ 60 m del agua</text>
+<text x="120" y="108">plano, alto, protegido</text><circle cx="330" cy="30" r="14" fill="#f5b400"/><text x="226" y="34">puerta hacia el este (sol de mañana)</text></g></svg>`,
+carpa:`<svg viewBox="0 0 360 150"><g font-family="Source Sans 3,sans-serif" font-size="12" fill="currentColor" text-anchor="middle">${['Despeja piedras y ramas','Extiende piso y carpa','Arma las varillas','Tensores a 45°'].map((t,i)=>{const x=45+i*90;return `<rect x="${x-38}" y="20" width="76" height="76" rx="10" fill="#1f7a99" opacity=".12"/>`+(i===0?`<circle cx="${x-12}" cy="70" r="5" fill="#8a8a8a"/><circle cx="${x+10}" cy="62" r="4" fill="#8a8a8a"/><path d="M${x-22} 84 h44" stroke="#6b5640" stroke-width="3"/>`:i===1?`<rect x="${x-26}" y="58" width="52" height="24" fill="#ff6a13" opacity=".7"/>`:i===2?`<path d="M${x-28} 84 Q${x} 26 ${x+28} 84 M${x-28} 84 Q${x} 40 ${x+28} 84" stroke="#33495a" stroke-width="3" fill="none"/>`:`<path d="M${x-22} 84 L${x} 46 L${x+22} 84Z" fill="#ff6a13"/><path d="M${x} 46 L${x+34} 84" stroke="currentColor"/><path d="M${x} 46 L${x-34} 84" stroke="currentColor"/>`)+`<text x="${x}" y="116" font-weight="700">${i+1}</text><text x="${x}" y="134">${t}</text>`}).join('')}</g></svg>`,
+stop:`<svg viewBox="0 0 360 140"><g font-family="Oswald,sans-serif" text-anchor="middle">${[['S','Sentarse','calma, agua, abrigo'],['T','Tranquilo','piensa antes de moverte'],['O','Observar','señal, luz, refugio'],['P','Planear','llama 133/136 y quédate']].map((x,i)=>`<rect x="${8+i*88}" y="10" width="80" height="80" rx="14" fill="${i?'#0f2a3d':'#ff6a13'}"/><text x="${48+i*88}" y="72" font-size="54" fill="#fff">${x[0]}</text><text x="${48+i*88}" y="112" font-size="15" fill="currentColor">${x[1]}</text><text x="${48+i*88}" y="130" font-size="11" font-family="Source Sans 3" fill="currentColor">${x[2]}</text>`).join('')}</g></svg>`,
+senal:`<svg viewBox="0 0 360 170"><g font-family="Source Sans 3,sans-serif" font-size="12" fill="currentColor" text-anchor="middle"><g stroke="#33495a" stroke-width="5" stroke-linecap="round"><circle cx="50" cy="30" r="9" fill="#33495a" stroke="none"/><path d="M50 40v40M50 80l-12 30M50 80l12 30M50 48l-24-26M50 48l24-26"/><circle cx="140" cy="30" r="9" fill="#33495a" stroke="none"/><path d="M140 40v40M140 80l-12 30M140 80l12 30M140 48l-24-26M140 48l24 26"/></g><text x="50" y="132" font-weight="700">SÍ, ayuda</text><text x="50" y="148">brazos en Y</text><text x="140" y="132" font-weight="700">NO</text><text x="140" y="148">un brazo arriba, otro abajo</text>
+<text x="230" y="70" font-size="52" font-family="Oswald" fill="#ff6a13">V</text><text x="230" y="96">necesito ayuda</text><text x="310" y="70" font-size="52" font-family="Oswald" fill="#b52a1f">X</text><text x="310" y="96">ayuda médica</text><text x="270" y="132" font-weight="700">3 pitazos · 3 destellos · 3 fuegos</text><text x="270" y="148">= señal internacional de auxilio</text></g></svg>`,
+rio:`<svg viewBox="0 0 360 170"><g font-family="Source Sans 3,sans-serif" font-size="12" fill="currentColor"><rect x="0" y="40" width="360" height="90" fill="#1f7a99" opacity=".35"/><path d="M20 70 q20-8 40 0 t40 0 M200 100 q20-8 40 0 t40 0" stroke="#fff" fill="none"/><path d="M330 85 h-60 m10 -7 l-10 7 l10 7" stroke="#0f2a3d" stroke-width="3" fill="none"/><text x="282" y="70">corriente</text>
+<path d="M90 150 L150 30" stroke="#ff6a13" stroke-width="3" stroke-dasharray="6 5"/><g fill="#ff6a13"><circle cx="112" cy="104" r="8"/><circle cx="128" cy="96" r="8"/><circle cx="120" cy="84" r="8"/></g><text x="150" y="24">cruza en diagonal, de cara a la corriente</text><text x="10" y="160">Mañana temprano (menos deshielo) · mochila desabrochada · bastones · nunca sobre la rodilla</text></g></svg>`,
+fr:`<svg viewBox="0 0 360 150"><g font-family="Source Sans 3,sans-serif" font-size="12" fill="currentColor"><rect x="20" y="20" width="20" height="110" rx="10" fill="none" stroke="currentColor"/><rect x="24" y="60" width="12" height="66" rx="6" fill="#1f7a99"/>
+${[['Hipotermia leve','tiritona, torpeza, frío: refugio, ropa seca, abrigo y comida dulce','#1f7a99'],['Hipotermia moderada','deja de tiritar, confusión: aislar del suelo, no frotar, evacuar','#6b4fa0'],['Golpe de calor','piel caliente, dolor de cabeza: sombra, enfriar, agua con sales','#ff6a13']].map((x,i)=>`<circle cx="62" cy="${36+i*40}" r="7" fill="${x[2]}"/><text x="76" y="${34+i*40}" font-weight="700">${x[0]}</text><text x="76" y="${50+i*40}">${x[1]}</text>`).join('')}</g></svg>`,
+coc:`<svg viewBox="0 0 360 150"><g font-family="Source Sans 3,sans-serif" font-size="12" fill="currentColor"><path d="M40 120 L90 60 L140 120Z" fill="#ff6a13"/><text x="60" y="140">carpa</text><path d="M180 40 h60 m-10 -6 l10 6 l-10 6" stroke="#1f7a99" stroke-width="3" fill="none"/><text x="180" y="30">viento</text><rect x="250" y="100" width="40" height="20" rx="4" fill="#33495a"/><path d="M262 100 q8 -16 0 -30 q12 12 8 30" fill="#ff6a13"/><text x="230" y="140">cocina fuera y a sotavento</text><text x="150" y="80" fill="#b52a1f" font-weight="700">Nunca dentro de la carpa:</text><text x="150" y="96" fill="#b52a1f">monóxido de carbono e incendio</text></g></svg>`};
+V.guia=()=>`<h2>Guía ilustrada</h2><p class="muted">Lo esencial para una salida de un día y para varios días con campamento.</p>
+<div class="grid g2"><div class="card"><h3>Salida de un día: la secuencia</h3><ol><li><b>La noche anterior:</b> pronóstico, mochila lista, hoja de ruta enviada, batería cargada.</li><li><b>Al llegar:</b> registro de ingreso con guardaparques o en el retén; foto del mapa del sendero.</li><li><b>En marcha:</b> ritmo en que puedas conversar; pausa corta cada hora; agua y colación aunque no tengas sed.</li><li><b>Hora límite de retorno:</b> si no llegaste, te devuelves. La cumbre es opcional, el regreso no.</li><li><b>Al volver:</b> avisa a tu contacto y firma la salida del registro.</li></ol></div>
+<div class="card"><h3>Varios días con pernocte</h3><ol><li>Llega al campamento con al menos 2 horas de luz.</li><li>Elige el sitio (ver dibujo), arma la carpa y deja todo ordenado antes de cocinar.</li><li>Agua: filtra o hierve. Cocina fuera de la carpa.</li><li>Antes de dormir: ropa seca para la noche, linterna a mano, comida guardada.</li><li>Mañana: revisa el pronóstico si hay señal, desarma, revisa que no quede nada (ni basura ni restos de comida).</li><li>Respeta solo los lugares habilitados en áreas protegidas: allí pernoctar o hacer fuego fuera de ellos está prohibido.</li></ol></div>
+${[['Ropa por capas','capas','Ajusta capas antes de sudar o de enfriarte. Lleva siempre la capa externa, aunque amanezca despejado.'],['Elegir el sitio de campamento','camp','Terreno plano y algo elevado, lejos de cauces que pueden crecer de noche, de ramas secas y de laderas con caída de piedras. Usa sitios ya impactados.'],['Armar la carpa','carpa','Practica en casa. Con viento, ancla primero el lado de barlovento y orienta la parte más baja contra el viento.'],['Cocinar seguro','coc','Base estable, cocinilla protegida del viento, gas fuera del alcance del sol. En temporada de incendios infórmate de las restricciones de CONAF.'],['Si te pierdes: S.T.O.P.','stop','Quedarte en un lugar visible y llamar temprano acorta la búsqueda. Moverte de noche o separarte del grupo la complica.'],['Señales de socorro','senal','Ropa de color en lugares abiertos, espejo hacia la aeronave, linterna en ráfagas de tres. Desde el aire te buscan por colores y movimiento.'],['Cruce de ríos y esteros','rio','Si el agua pasa la rodilla, es turbia o suena a piedras arrastradas: no cruces. Busca otro paso o espera.'],['Frío y calor','fr','Prevenir es más fácil que tratar: come, hidrátate, cambia la ropa mojada y protégete del viento.']].map(x=>`<div class="card"><h3>${x[0]}</h3><div class="ill">${IL[x[1]]}</div><p>${x[2]}</p></div>`).join('')}
+<div class="card"><h3>Moto trail: rodar en grupo</h3><ol><li><b>Antes de salir:</b> presión de neumáticos para tierra, cadena tensada y lubricada, frenos, aceite y estanque lleno.</li><li><b>Puntero y barredor:</b> el primero conoce la ruta; el último nunca adelanta y lleva herramientas.</li><li><b>Regla del cruce:</b> en cada bifurcación esperas hasta ver al que viene detrás.</li><li><b>Vados:</b> camina el cruce primero; si el agua pasa la rodilla o arrastra piedras, no se cruza.</li><li><b>Solo huellas habilitadas:</b> fuera de camino se daña el suelo y en áreas protegidas está prohibido.</li><li><b>Senderistas y animales:</b> baja la velocidad, apaga el motor si hay caballos y da paso.</li><li><b>Autonomía:</b> calcula el regreso con un 20% de reserva.</li></ol></div>
+<div class="card"><h3>No dejar rastro</h3><ol><li>Planifica y prepárate.</li><li>Camina y acampa en superficies resistentes.</li><li>Lleva de vuelta toda tu basura.</li><li>Deja lo que encuentres.</li><li>Minimiza el uso del fuego.</li><li>Respeta la fauna: no alimentes animales.</li><li>Sé considerado con otros visitantes.</li></ol></div>
+<div class="card"><h3>Orientación básica</h3><ul><li>Descarga el track y el mapa offline antes de salir; el GPS funciona sin señal.</li><li>Cada cierto tiempo, ubica en el mapa dónde estás y qué ves (cumbres, quebradas, ríos).</li><li>Fija «puntos de decisión»: bifurcaciones donde es fácil equivocarse.</li><li>Si dudas, vuelve al último punto seguro conocido.</li><li>Brújula: el mapa orientado con el norte de la brújula te muestra hacia dónde avanzar.</li></ul></div></div>`;
+
+/* ---------- normativa ---------- */
+V.ley=()=>`<h2>Normativa y responsabilidades en Chile</h2><p class="muted">Resumen informativo revisado en diciembre de 2026. No es asesoría legal: confirma en las fuentes, porque las normas y reglamentos locales cambian.</p>
+<div class="grid g2">
+<div class="card"><h3>Antes de salir: dar aviso</h3><p>Hoy no hay una ley nacional que obligue a todos los excursionistas a registrarse, pero <b>sí existen ordenanzas municipales que lo exigen</b> y multan a quien no lo hace: por ejemplo, en San Fabián (Ñuble) Carabineros cursó infracciones a senderistas rescatados por no haber hecho el registro previo en el cuartel. También hay registros voluntarios digitales de Carabineros en algunas zonas, como Linares.</p><p>Deja aviso donde corresponda: administración o guardaparques del lugar, Carabineros (retén más cercano) o municipalidad, y siempre a un contacto que no vaya contigo. La hoja de ruta de esta app sirve para todos ellos.</p></div>
+<div class="card"><h3>Proyecto de ley sobre imprudencia en excursiones</h3><p>El proyecto del <b>boletín 17.347-22</b> fue aprobado por la Cámara y pasó al Senado; <b>aún no es ley</b>. Propone sancionar la «imprudencia temeraria» que obligue a operativos de búsqueda o rescate: no cumplir el registro de acceso, ir sin equipo, ropa o calzado adecuado, sin agua ni comida, o ignorar el pronóstico.</p><p>Las multas propuestas van de 1 a 10 UTM, a beneficio de las instituciones que participaron, y quien acredite haber dado el aviso podría quedar exento. Tras el rescate de julio de 2026 en el Cajón del Maipo se discute además exigir reembolso de costos y sancionar a quien ignore prohibiciones de ingreso.</p></div>
+<div class="card"><h3>Si te pierdes: lo que te corresponde</h3><ol><li>Llama apenas tengas dudas: <b>133</b> Carabineros o <b>136</b> Cuerpo de Socorro Andino. Avisar temprano no es exagerar.</li><li>Entrega tu ubicación exacta (botón Emergencia de esta app), cuántos son, su estado y qué equipo tienen.</li><li>Quédate donde estás, en un lugar visible y protegido. Ahorra batería: modo avión entre llamadas.</li><li>Sigue las instrucciones de los rescatistas y no te muevas de noche.</li><li>Al volver, avisa a tu contacto y a quien recibió tu registro para cerrar el aviso.</li></ol><p>Hoy en Chile la búsqueda no se cobra: el Socorro Andino es voluntario y gratuito, y no existe una ley que traspase el costo de un rescate al excursionista. Eso puede cambiar con los proyectos en trámite. Lo que más te protege, ahora y a futuro, es <b>poder demostrar que diste aviso, ibas preparado y respetaste las restricciones</b>.</p></div>
+<div class="card"><h3>Seguros</h3><p>Ningún seguro público cubre por defecto tus accidentes en montaña. Evalúa un seguro de accidentes personales que incluya actividades de montaña o deportes náuticos y evacuación (incluso helicóptero). Muchas pólizas excluyen «deportes de riesgo»: lee las exclusiones y la altura máxima cubierta. Si contratas una excursión, exige que el operador esté inscrito en Sernatur.</p></div>
+<div class="card"><h3>Áreas protegidas (parques, reservas, monumentos)</h3><ul><li>La Ley 21.600 (que creó el Servicio de Biodiversidad y Áreas Protegidas) prohíbe, entre otras conductas, pernoctar, encender fuego o instalar campamento fuera de los lugares habilitados, botar residuos, ingresar animales domésticos y extraer leña, tierra o rocas.</li><li>La Ley 20.653 castiga encender fuego o usar fuentes de calor en lugares no autorizados de un área protegida con presidio de 61 días a 3 años y multa de 11 a 50 UTM, aunque no se produzca un incendio.</li><li>CONAF ha informado que en sus áreas protegidas está prohibido hacer fuego y no se permite el ingreso de mascotas; en temporada de incendios fija además restricciones al uso del fuego por región.</li><li>Paga la entrada, respeta horarios de ingreso y egreso y los senderos cerrados.</li></ul></div>
+<div class="card"><h3>Zona fronteriza y cumbres andinas</h3><p>Las expediciones de andinismo, científicas o técnicas en zona fronteriza requieren autorización de la <b>DIFROL</b> cuando los integrantes <b>no tienen domicilio en Chile</b>, aunque sean chilenos. Se pide en línea con itinerario, fechas e integrantes. El trekking no requiere esta autorización. Si vas con extranjeros residentes afuera, inclúyelos en el trámite con anticipación.</p></div>
+<div class="card"><h3>Kayak y actividades náuticas</h3><ul><li>Rige el Reglamento General de Deportes Náuticos y Buceo Deportivo (D.S. 214 de 2015) y las resoluciones locales de cada Capitanía de Puerto.</li><li>La Autoridad Marítima indica: chaleco salvavidas de color llamativo con silbato, informar la travesía o el zarpe, navegar con luz natural y revisar la meteorología antes de salir.</li><li>Equipo básico recomendado: chaleco, faldón, remo de repuesto, achicador, linterna, espejo de señales y vestimenta térmica.</li><li>Emergencias marítimas: <b>137</b>.</li></ul></div>
+<div class="card"><h3>Moto trail / enduro</h3><ul><li>Para circular por calles y caminos públicos la moto necesita placa patente, permiso de circulación, SOAP y revisión técnica (o certificado de homologación) vigentes, y el conductor licencia clase C. Sin ellos la moto puede ser retirada y enviada a corrales.</li><li>Casco y protección ocular son obligatorios.</li><li>Una moto de competencia sin patente solo puede usarse en recintos privados o autorizados, no en caminos públicos.</li><li>En áreas protegidas los vehículos motorizados solo pueden usar caminos autorizados; los planes de manejo prohíben salir del camino (por ejemplo, en la Reserva Nacional Malalcahuello). Denunciar a quien lo haga es tarea de Carabineros y CONAF.</li><li>En predios privados y huellas mineras o forestales pide autorización.</li></ul></div>
+<div class="card"><h3>Parapente</h3><p>Es actividad aeronáutica y el espacio aéreo lo regula la DGAC. No encontramos una norma única y vigente para parapente que podamos resumir con certeza: <b>confirma los requisitos de licencia, zonas y espacio aéreo con la DGAC y con tu club o federación</b>, sobre todo cerca de aeródromos. Vuela con seguro, reserva con plegado vigente y casco.</p></div>
+<div class="card"><h3>Si guías u organizas para otros</h3><p>Los prestadores de turismo aventura deben inscribirse en el Registro Nacional de Sernatur y cumplir los estándares de seguridad; la Ley 20.423 fija multas de 5 a 20 UTM por no inscribirse y de 25 a 35 UTM por incumplir normas de seguridad. Si organizas una salida entre amigos o en un club, deja por escrito el plan, el nivel exigido y el equipo obligatorio.</p></div>
+<div class="card"><h3>Predios privados</h3><p>Muchos accesos a la cordillera cruzan propiedad privada o parques privados con reglas propias. Pide autorización, respeta portones y cierres, y paga el acceso cuando corresponda.</p></div></div>
+<div class="card" style="margin-top:14px"><h3>Fuentes</h3><ul>
+<li><a href="https://www.camara.cl/cms/2025/07/02/sala-aprueba-sancion-a-imprudencia-de-excursionistas/" target="_blank" rel="noopener">Cámara de Diputados: proyecto boletín 17.347-22</a></li>
+<li><a href="https://www.bcn.cl/leychile/navegar?idNorma=1195666" target="_blank" rel="noopener">Ley 21.600 (BCN)</a> · <a href="https://www.bcn.cl/portal/leyfacil/recurso/aumento-de-penas-a-los-que-causen-incendios-forestales" target="_blank" rel="noopener">Ley Fácil: uso de fuego e incendios</a></li>
+<li><a href="https://www.chileatiende.gob.cl/fichas/32170-autorizacion-de-expediciones-a-cumbres-frecuentes-en-chile" target="_blank" rel="noopener">ChileAtiende: autorización DIFROL</a></li>
+<li><a href="https://www.directemar.cl/directemar/site/docs/20170616/20170616103959/tm_002_cotejado__03_nov__2025.pdf" target="_blank" rel="noopener">Directemar: Reglamento de Deportes Náuticos</a></li>
+<li><a href="https://www.chilevision.cl/noticias/nacional/grave-denuncian-fauna-muerta-y-graves-danos-por-fiestas-e-ingreso-de-motos-en-reserva-nacional-malalcahuello/amp/" target="_blank" rel="noopener">Motos en Reserva Malalcahuello (plan de manejo)</a> · <a href="https://www.theclinic.cl/2026/11/20/fiscalizaciones-motocicletas-chile-licencia-clase-c-anim/" target="_blank" rel="noopener">Fiscalización de motos y licencia clase C</a></li>
+<li><a href="https://www.bcn.cl/leychile/navegar?idNorma=1044042" target="_blank" rel="noopener">Número 136 del Cuerpo de Socorro Andino (Subtel)</a></li></ul></div>`;
+
+/* ---------- mis salidas ---------- */
+V.salidas=()=>`${installBox()}<div class="row"><h2 style="margin:0">Mis salidas</h2><span class="sp"></span><button class="btn pri" id="newP">+ Nueva salida</button></div>
+<div class="grid g3" style="margin-top:12px">${S.plans.map(p=>`<div class="card"><h3>${esc(p.nombre||'Sin nombre')}</h3><p class="muted">${esc(ACT[p.act])}<br>${parseD(p.fecha).toLocaleDateString('es-CL',{dateStyle:'long'})} · ${p.dias} día(s) · ${n1(p.km)} km</p><div class="row">${p.id===S.cur?'<b class="ok">Abierta</b>':`<button class="btn" data-open="${p.id}">Abrir</button>`}<button class="btn" data-dup="${p.id}">Duplicar</button><button class="btn" data-del="${p.id}">Eliminar</button></div></div>`).join('')}</div>
+${appURL()?`<div class="card" style="margin-top:14px"><h3>Compartir la app</h3><p class="muted">Cualquiera que la instale puede organizar sus propias salidas e invitar a su grupo.</p><div class="row"><a class="btn org" href="https://wa.me/?text=${encodeURIComponent('Te recomiendo Salida Segura para planificar salidas outdoor y avisar a tu contacto de seguridad: '+appURL())}" target="_blank" rel="noopener">Enviar por WhatsApp</a><button class="btn" data-share="${esc('Salida Segura: planifica tus salidas outdoor y vuelve a casa. '+appURL())}">Compartir…</button></div></div>`:''}
+<div class="card" style="margin-top:14px"><h3>Respaldo</h3><div class="row"><button class="btn" id="bk">Descargar respaldo</button><label class="btn">Restaurar respaldo<input type="file" id="rs" accept=".json" hidden></label></div><p class="muted"><small>Todo se guarda en este dispositivo; nada se envía a servidores. Pronósticos y altitudes se consultan a Open-Meteo solo con tus coordenadas.</small></p></div>`;
+
+/* ---------- emergencia ---------- */
+function sosOpen(){const p=P(),pos=me?`${me[0].toFixed(5)}, ${me[1].toFixed(5)} (±${n0(me[3])} m)`:null;
+ const msg=`EMERGENCIA EN MONTAÑA. Somos ${p.n} personas. ${pos?'Ubicación GPS: '+pos+' https://www.google.com/maps?q='+me[0].toFixed(5)+','+me[1].toFixed(5):'Ubicación aproximada: inicio de ruta '+(+p.lat).toFixed(5)+', '+(+p.lon).toFixed(5)}. Ruta: ${p.nombre}. Situación: ______. Equipo: ______.`;
+ $('#sosIn').innerHTML=`<div class="row"><h2 style="margin:0;color:var(--org)">Emergencia</h2><span class="sp"></span><button class="btn" id="sosX">Cerrar</button></div>
+ <div class="num"><a href="tel:136">136<small>Socorro Andino (montaña)</small></a><a href="tel:133">133<small>Carabineros</small></a><a href="tel:131">131<small>SAMU ambulancia</small></a><a href="tel:137">137<small>Emergencias marítimas</small></a><a href="tel:132">132<small>Bomberos</small></a><a href="tel:130">130<small>CONAF incendios forestales</small></a></div>
+ <div class="note ${pos?'g':'w'}">${pos?'<b>Tu posición:</b> '+pos:'Activa el GPS en Mapa y ruta para obtener tu posición exacta (funciona sin señal de celular).'}</div>
+ <label class="f">Mensaje para enviar por SMS o WhatsApp<textarea id="sosMsg" rows="4">${esc(msg)}</textarea></label>
+ ${p.net&&!contactMode?'<div class="row" style="margin-top:10px"><button class="btn org" id="sosAll" style="min-height:54px">Avisar al grupo y al contacto de seguridad</button></div>':''}
+ <div class="row" style="margin-top:10px"><button class="btn org" id="sosCp">Copiar mensaje</button><a class="btn" href="sms:?body=${encodeURIComponent(msg)}">Abrir SMS</a><a class="btn" href="https://wa.me/?text=${encodeURIComponent(msg)}" target="_blank" rel="noopener">WhatsApp</a></div>
+ <h3 style="margin-top:16px">Mientras llega la ayuda</h3><ol><li>Detente (S.T.O.P.). No sigas bajando por terreno desconocido.</li><li>Abrígate, aíslate del suelo, toma agua y come.</li><li>Ponte en un lugar visible; ropa de color extendida.</li><li>Ahorra batería: modo avión entre llamadas; si no hay señal, prueba más arriba o envía SMS.</li><li>Señal de auxilio: 3 pitazos o 3 destellos, repetidos.</li></ol>`;
+ $('#sos').showModal()}
+
+/* ---------- grupo en línea ---------- */
+const CONFIG={SERVER:'https://script.google.com/macros/s/https://script.google.com/macros/s/AKfycbzeNrO7drUk_EmJ3d7AN_Df6z87zGo5TlCcaXepUGMm4mUVj9G4cKCysOBQVB7-99XKMw/exec',APP:'https://TU-USUARIO.github.io/salida-segura/'}; // ← al publicar la app, pega aquí la dirección /exec del servidor y la dirección web de la app
+S.cfg=S.cfg||{server:'',app:''};
+const SERVER=()=>(S.cfg.server||CONFIG.SERVER||'').trim();
+function appURL(){const a=(S.cfg.app||CONFIG.APP||'').trim();if(a)return a;if(/^https?:$/.test(location.protocol))return location.origin+location.pathname;return ''}
+const telN=t=>{let s=String(t||'').replace(/\D/g,'');if(s.length===9&&s[0]==='9')s='56'+s;if(s.length===8)s='569'+s;return s};
+const telF=t=>{const s=telN(t);return s.startsWith('569')&&s.length===11?'+56 9 '+s.slice(3,7)+' '+s.slice(7):s?'+'+s:''};
+const waL=(tel,txt)=>'https://wa.me/'+telN(tel)+'?text='+encodeURIComponent(txt);
+async function api(a,d={},srv){const u=(srv||SERVER());if(!u)throw new Error('Falta la dirección del servidor');
+ const r=await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({a},d)),redirect:'follow'});
+ const j=await r.json();if(!j.ok)throw new Error(j.error||'Error del servidor');return j}
+const ago=iso=>{if(!iso)return '—';const m=Math.round((Date.now()-Date.parse(iso))/6e4);return m<1?'recién':m<60?'hace '+m+' min':m<1440?'hace '+Math.floor(m/60)+' h '+pad(m%60)+' min':'hace '+Math.floor(m/1440)+' d'};
+const hhmm=iso=>iso?new Date(iso).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
+const EVT={creada:'Salida publicada',inscrito:'Se inscribió',unido:'Se unió',salimos:'Salimos',control:'Punto de control',ok:'Todo bien',retraso:'Retraso',llegamos:'Llegamos',ayuda:'NECESITA AYUDA',resuelto:'Emergencia resuelta',cancelada:'Salida cancelada',alerta:'Alerta enviada al contacto',contacto_visto:'Contacto atento',nota:'Nota'};
+const EST={planificada:['Planificada · aún no salen','var(--ice)'],en_ruta:['En ruta','var(--ok)'],alerta:['ALERTA · sin noticias después de la hora de alerta','var(--bad)'],emergencia:['EMERGENCIA · alguien pidió ayuda','var(--bad)'],finalizada:['Terminada sin novedad','var(--ok)'],cancelada:['Cancelada','var(--mut)']};
+const MST={'NECESITA AYUDA':'bad',retrasado:'warn','llegó':'ok','en ruta':'ok',unido:'',invitado:'muted'};
+function isoAt(dateStr,min){const d=parseD(dateStr);d.setMinutes(min);return d.toISOString()}
+function horasPlan(p){const c=calc(p),last=fmtD(new Date(parseD(p.fecha).getTime()+((+p.dias||1)-1)*864e5));return{horaSalida:isoAt(p.fecha,c.start),horaLlegada:isoAt(last,c.arr),horaAlerta:isoAt(last,c.alerta)}}
+function planPub(p){let r=p.ruta||[];if(r.length>300){const k=r.length/300;r=Array.from({length:300},(_,i)=>r[Math.floor(i*k)]).concat([r[r.length-1]])}
+ const o={};['nombre','act','fecha','hora','dias','n','nivel','peso','km','dmas','dmenos','altIni','altMax','lat','lon','vehiculo','ropa','lugarAviso','alertaH','plb','seguro','contacto','fono','email'].forEach(k=>o[k]=p[k]);
+ o.actTxt=ACT[p.act];o.miembros=(p.miembros||[]).map(m=>({nombre:m.nombre,tel:telN(m.tel)}));o.ruta=r.map(q=>[+(+q[0]).toFixed(5),+(+q[1]).toFixed(5),q[2]==null?null:Math.round(q[2])]);return o}
+let busy=false,contactMode=null,cst=null,gmap=null,retOpen=false,sosSure=false;
+function applySt(p,j){p.net.st={salida:j.salida,integrantes:j.integrantes,eventos:j.eventos};p.net.at=Date.now();p.net.err='';if(j.salida?.horaAlerta)p.net.alerta=j.salida.horaAlerta;if(j.pin)p.net.pin=j.pin;
+ if(p.net.rol==='organizador'||j.rol==='organizador'){if(j.salida?.invKey)p.net.inv=j.salida.invKey;if(j.salida?.contactoToken)p.net.cTok=j.salida.contactoToken;p.miembros=(j.integrantes||[]).map(m=>({nombre:m.nombre,tel:m.tel,rut:m.rut||''}));const u=(j.integrantes||[]).filter(m=>m.unido).length;if(u)p.n=u}}
+function send(tipo,texto,extra){const p=P();if(!p.net)return;const ev=Object.assign({tipo,texto:texto||'',ts:new Date().toISOString(),cid:uid()+uid()},extra||{});
+ if(me&&ev.lat==null){ev.lat=+me[0].toFixed(6);ev.lon=+me[1].toFixed(6);ev.acc=Math.round(me[3]||0);ev.alt=me[2]==null?null:Math.round(me[2])}
+ p.net.q.push(ev);save();flush();if(tipo!=='pos'){toast(navigator.onLine?EVT[tipo]+': enviando…':EVT[tipo]+': guardado, se enviará apenas haya señal');if(cur==='grupo')drawGrupo()}}
+async function flush(){const p=P();if(busy||!p.net||!p.net.q.length||!navigator.onLine)return;busy=true;const b=p.net.q.slice(0,100);
+ try{const j=await api('evento',{t:p.net.t,eventos:b},p.net.srv);p.net.q.splice(0,b.length);applySt(p,j)}catch(e){p.net.err=e.message}
+ busy=false;save();if(cur==='grupo')drawGrupo();if(p.net.q.length&&!p.net.err)setTimeout(flush,500)}
+async function poll(){if(!navigator.onLine)return;
+ if(contactMode){try{const j=await api('estado',{c:contactMode.c},contactMode.srv);cst=j;cst.at=Date.now();cst.err=''}catch(e){if(cst)cst.err=e.message;else cst={err:e.message}}drawContacto();return}
+ const p=P();if(!p.net)return;try{const j=await api('estado',{t:p.net.t},p.net.srv);applySt(p,j)}catch(e){p.net.err=e.message}save();if(cur==='grupo')drawGrupo()}
+function sharePos(){const p=P();if(!p.net||!p.net.share||!me)return;const l=p.net.lastPos;if(l&&Date.now()-l.t<180000&&hav([l.la,l.lo],me)<150)return;p.net.lastPos={la:me[0],lo:me[1],t:Date.now()};send('pos','')}
+setInterval(()=>{flush();if(cur==='grupo'||contactMode)poll()},60000);
+setInterval(()=>{if(cur==='grupo'){const el=$('#cntd');if(el)el.textContent=cntd(P().net?.alerta)}if(contactMode){const el=$('#cntd');if(el)el.textContent=cntd(cst?.salida?.horaAlerta)}},30000);
+window.addEventListener('online',()=>{flush();poll()});
+function cntd(iso){if(!iso)return '';const m=Math.round((Date.parse(iso)-Date.now())/6e4);return m>0?'faltan '+Math.floor(m/60)+' h '+pad(m%60)+' min':'vencida hace '+Math.floor(-m/60)+' h '+pad(-m%60)+' min'}
+const priv=m=>(m.rut?'<br><small>RUT '+esc(m.rut)+'</small>':'')+(m.emergNombre?'<br><small>Emergencia: '+esc(m.emergNombre)+' '+esc(telF(m.emergTel))+'</small>':'')+(m.salud?'<br><small class="warn">Salud: '+esc(m.salud)+'</small>':'');
+function members(p){return (p.miembros||[]).filter(m=>m.nombre||m.tel)}
+
+V.grupo=()=>'<div id="grp"></div>';
+function drawGrupo(){const g=$('#grp');if(!g)return;const p=P(),n=p.net;
+ if(gmap){gmap.remove();gmap=null}
+ if(!n){const ms=members(p);g.innerHTML=`<h2>Grupo en línea</h2><p class="muted" style="max-width:75ch">Conecta a los integrantes por su teléfono y al contacto de seguridad. Cada uno recibe un enlace personal por WhatsApp. El grupo marca salida, puntos de control, retrasos y llegada; la posición GPS se comparte cada 3 minutos y, sin señal, queda guardada y se envía al recuperar cobertura. Si a la hora de alerta nadie marcó «Llegamos», o alguien pide ayuda, el contacto recibe un correo de alerta.</p>
+ <div class="grid g2"><div class="card"><h3>1 · Publicar esta salida</h3><p><b>${esc(p.nombre||'Sin nombre')}</b> · ${parseD(p.fecha).toLocaleDateString('es-CL',{dateStyle:'long'})} · alerta a las ${clock(calc(p).alerta)}</p>
+ <div class="fgrid">${F('myName','Tu nombre (organizador)','text')}${F('myTel','Tu teléfono','tel',{h:'Ej. 9 8765 4321'})}${F('myRut','Tu RUT','text')}${F('cupos','Cupos (opcional)','number',{min:1})}${F('mySalud','Tu información de salud relevante (opcional)','text',{wide:1,h:'Alergias, medicamentos, condiciones. Solo la ven el organizador y el contacto de seguridad'})}</div>
+ <h3 style="margin-top:14px">Integrantes ya conocidos (${ms.length}, opcional)</h3><p class="muted"><small>Después de publicar compartes un enlace abierto: cada invitado ve la ruta y se inscribe con sus propios datos.</small></p>${ms.length?'<ul>'+ms.map(m=>`<li>${esc(m.nombre||'(sin nombre)')} · ${esc(telF(m.tel)||'falta teléfono')}</li>`).join('')+'</ul>':'<p class="muted">Aún no hay integrantes.</p>'}<button class="btn sm" data-go="plan">Editar integrantes en Planificar</button>
+ <h3 style="margin-top:14px">Contacto de seguridad</h3><div class="fgrid">${F('contacto','Nombre','text')}${F('fono','Teléfono (WhatsApp)','tel')}${F('email','Correo (recibe alertas automáticas)','email',{wide:1})}</div>
+ <p class="muted"><small>Al publicar, los teléfonos, nombres y posiciones del grupo quedan guardados en el servidor del organizador y solo los ven el grupo y el contacto de seguridad. Pide permiso a cada integrante antes de agregarlo.</small></p><div class="row" style="margin-top:14px"><button class="btn org" id="pub">Publicar en línea</button><span class="muted" id="pubMsg"></span></div></div>
+ <div class="card"><h3>¿Te invitaron?</h3><p class="muted">Lo normal es abrir el enlace que te llegó por WhatsApp: ahí ves la ruta y te inscribes. Si ya te inscribiste en otro teléfono o en el navegador, entra con el código de la salida, tu teléfono y tu PIN:</p><div class="fgrid"><label class="f">Código de la salida<input id="jCode" maxlength="6" style="text-transform:uppercase"></label><label class="f">Tu teléfono<input id="jTel" type="tel"></label><label class="f">PIN<input id="jPin" inputmode="numeric" maxlength="4"></label><label class="f">Tu nombre<input id="jName"></label></div><div class="row" style="margin-top:10px"><button class="btn pri" id="join">Unirme</button></div><p class="muted"><small>Al unirte compartes tu nombre, teléfono y, si lo activas, tu ubicación con el grupo y su contacto de seguridad durante la salida.</small></p>
+ <h3 style="margin-top:18px">Servidor</h3><div class="fgrid"><label class="f wide">Dirección del servidor (termina en /exec)<input data-cfg="server" value="${esc(S.cfg.server||CONFIG.SERVER)}" placeholder="https://script.google.com/macros/s/…/exec"></label><label class="f wide">Dirección web de esta app<input data-cfg="app" value="${esc(S.cfg.app||CONFIG.APP)}" placeholder="${esc(appURL()||'https://tu-usuario.github.io/salida-segura/')}"><small>Se usa para armar los enlaces de invitación${appURL()?'':'. Obligatoria si abres la app como archivo'}</small></label></div><div class="row" style="margin-top:10px"><button class="btn" id="ping">Probar conexión</button><span class="muted" id="pingMsg"></span></div></div></div>`;return}
+ const st=n.st||{},s=st.salida||{},I=st.integrantes||[],E=st.eventos||[],e=EST[s.estado]||EST.planificada,org=n.rol==='organizador';
+ const srvQ=CONFIG.SERVER&&(n.srv||SERVER())===CONFIG.SERVER?'':'&srv='+encodeURIComponent(n.srv||SERVER());
+ const link=t=>appURL()?appURL()+'?s='+encodeURIComponent(n.salidaId)+'&t='+t+srvQ:'';
+ const iLink=n.inv&&appURL()?appURL()+'?i='+n.salidaId+'.'+n.inv+srvQ:'';
+ const cLink=n.cTok&&appURL()?appURL()+'?c='+n.cTok+(CONFIG.SERVER&&SERVER()===CONFIG.SERVER?'':'&srv='+encodeURIComponent(n.srv||SERVER())):'';
+ const fch=parseD(p.fecha).toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});
+ const inv=(m,t)=>`Hola ${m.nombre||''}, te sumé a la salida «${p.nombre}» del ${fch} en Salida Segura. Abre tu enlace personal para unirte, ver la ruta y marcar los puntos de control: ${link(t)}`;
+ const cMsg=`Hola ${p.contacto||''}, quedaste como mi contacto de seguridad para «${p.nombre}» (${fch}). Aquí ves al grupo en vivo: ${cLink}  Si a las ${hhmm(n.alerta)} no hemos marcado «Llegamos», intenta comunicarte con nosotros y si no respondemos llama al 136 (Socorro Andino) o al 133 (Carabineros).`;
+ const yo=I.find(x=>x.tel===n.tel);
+ const iMsg=`Te invito a «${p.nombre}» (${ACT[p.act]}) el ${fch}, salida ${p.hora} h. Revisa la ruta, el horario y el equipo, e inscríbete aquí (se abre la app Salida Segura): ${iLink}`;
+ g.innerHTML=`<div class="risk" style="background:${e[1]};flex-wrap:wrap">${esc(e[0])}<span class="sp"></span><small style="font:15px 'Source Sans 3'">Código ${esc(n.codigo||'')} · ${org?'organizador':'integrante'}</small></div>
+ <div class="row" style="margin:10px 0"><b>${esc(s.nombre||p.nombre)}</b><span class="muted">· Hora de alerta ${hhmm(n.alerta)} · <span id="cntd">${cntd(n.alerta)}</span></span><span class="sp"></span><small class="muted">${n.q.length?n.q.length+' envío(s) pendiente(s) · ':''}${n.err?'<span class="bad">'+esc(n.err)+'</span> · ':''}${n.at?'actualizado '+ago(new Date(n.at).toISOString()):'sin sincronizar'}</small><button class="btn sm" id="sync">Actualizar</button></div>
+ <div class="grid g3" style="grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr))">${[['salimos','Salimos','pri'],['control','Punto de control',''],['ok','Todo bien',''],['retraso','Vamos atrasados',''],['llegamos','Llegamos','pri'],['ayuda','Necesito ayuda','org']].map(b=>`<button class="btn ${b[2]}" data-ev="${b[0]}" style="min-height:58px;font-size:17px">${b[1]}</button>`).join('')}</div>
+ ${retOpen?`<div class="card" style="margin-top:10px"><h3>Informar retraso</h3><div class="fgrid"><label class="f">Nueva hora de llegada<input type="time" id="rHora" value="${clock(new Date().getHours()*60+new Date().getMinutes()+60)}"></label><label class="f">Motivo<input id="rMot" placeholder="Ej. ritmo lento, nieve"></label></div><p class="muted"><small>La nueva hora de alerta será la llegada + ${+p.alertaH||2} h. El contacto recibe el aviso.</small></p><div class="row"><button class="btn pri" id="rSend">Enviar retraso</button><button class="btn" id="rCancel">Cancelar</button></div></div>`:''}
+ ${sosSure?`<div class="note b" style="margin-top:10px"><b>¿Enviar pedido de ayuda?</b> Se avisa al grupo y al contacto de seguridad con tu ubicación.<div class="fgrid" style="margin-top:8px"><label class="f wide">Qué pasa (opcional)<input id="sosTxt" placeholder="Ej. esguince, no puedo caminar"></label></div><div class="row" style="margin-top:8px"><button class="btn org" id="sosGo">Sí, pedir ayuda</button><button class="btn" id="sosNo">Cancelar</button></div></div>`:''}
+ ${s.estado==='emergencia'&&yo?.estado==='NECESITA AYUDA'?'<div class="row" style="margin-top:8px"><button class="btn" data-ev="resuelto">La emergencia está resuelta</button></div>':''}
+ <div class="card" style="margin-top:14px"><div class="row"><label class="c"><input type="checkbox" id="shareT"${n.share?' checked':''}>Compartir mi ubicación con el grupo cada 3 minutos</label><span class="sp"></span><button class="btn org" id="gpsB">${gpsW!=null?'Detener GPS':'Activar GPS'}</button></div><small class="muted">${me?'Mi posición: '+me[0].toFixed(5)+', '+me[1].toFixed(5)+' (±'+n0(me[3])+' m)':'El GPS funciona sin señal de celular. Las posiciones se guardan y se envían al recuperar cobertura.'}</small></div>
+ <div class="grid g2" style="margin-top:14px"><div class="card scroll"><h3>Integrantes</h3><table><thead><tr><th>Nombre</th><th>Estado</th><th>Última señal</th><th></th></tr></thead><tbody>${I.map(m=>`<tr><td><b>${esc(m.nombre)}</b>${m.rol==='organizador'?' <small class="muted">(org.)</small>':''}<br><small class="muted">${esc(telF(m.tel))}</small>${priv(m)}</td><td class="${MST[m.estado]||''}">${esc(m.estado||'')}</td><td>${m.ultimaVez?ago(m.ultimaVez):'—'}${m.lat!=null?`<br><a href="https://www.google.com/maps?q=${m.lat},${m.lon}" target="_blank" rel="noopener"><small>ver posición</small></a>`:''}</td><td>${m.tel!==n.tel?`<a class="btn sm" href="${waL(m.tel,'Hola '+m.nombre+', ¿cómo van?')}" target="_blank" rel="noopener">WhatsApp</a>`:''}</td></tr>`).join('')}</tbody></table></div>
+ <div class="card"><h3>Mapa del grupo</h3>${window.L?'<div id="gmap" style="height:320px;border-radius:10px"></div>':'<p class="muted">Sin conexión al mapa base: usa «ver posición» en cada integrante.</p>'}</div></div>
+ ${org?`<div class="card" style="margin-top:14px;border-color:var(--org)"><h3>Invitación abierta</h3><p class="muted" style="max-width:75ch">Compártela en el grupo de WhatsApp o a cada persona. Quien la abre ve la ruta, el horario y el equipo, y se inscribe con su nombre, teléfono, RUT, contacto de emergencia y datos de salud. Si no tiene la app, se abre en el navegador y la instala con un toque.</p>
+ ${iLink?`<div class="row"><a class="btn org" href="https://wa.me/?text=${encodeURIComponent(iMsg)}" target="_blank" rel="noopener">Compartir por WhatsApp</a><button class="btn" data-share="${esc(iMsg)}">Compartir…</button><button class="btn" data-cp="${esc(iLink)}">Copiar enlace</button></div>`:'<div class="note w">Escribe la dirección web de la app en Servidor para generar el enlace.</div>'}
+ <div class="row" style="margin-top:10px"><label class="f" style="max-width:220px">Cupos (vacío = sin límite)<input type="number" id="cupI" min="1" value="${s.cupos??''}"></label><label class="c"><input type="checkbox" id="abiI"${s.abierta!==false?' checked':''}>Inscripciones abiertas</label><button class="btn" id="cupS">Guardar</button></div></div>`:''}
+ ${n.pin?`<div class="note" style="margin-top:14px">Tu PIN: <b style="font-size:20px">${esc(n.pin)}</b> · Lo necesitas para entrar a esta salida desde otro teléfono o desde la app instalada.</div>`:''}
+ ${org?`<div class="card" style="margin-top:14px"><h3>Invitaciones personales y contacto</h3>${appURL()?'':'<div class="note w">Para enviar enlaces escribe la dirección web de la app en Servidor (abajo).</div>'}
+ <div class="scroll"><table><tbody>${I.filter(m=>m.tel!==n.tel).map(m=>{const t=m.token||n.tokens?.[m.tel];return `<tr><td><b>${esc(m.nombre)}</b><br><small class="muted">${esc(telF(m.tel))} · ${m.unido?'inscrito '+ago(m.unido):'aún no se une'}${m.pin?' · PIN '+esc(m.pin):''}</small></td><td class="n">${t&&appURL()?`<a class="btn sm pri" href="${waL(m.tel,inv(m,t))}" target="_blank" rel="noopener">Invitar por WhatsApp</a> <button class="btn sm" data-cp="${esc(link(t))}">Copiar enlace</button>`:'<small class="muted">enlace en el equipo que creó la salida</small>'}</td></tr>`}).join('')}
+ <tr><td><b>Contacto de seguridad: ${esc(p.contacto||s.contactoNombre||'—')}</b><br><small class="muted">${esc(telF(p.fono||s.contactoTel))}${p.email?' · alertas a '+esc(p.email):' · sin correo: no recibirá alertas automáticas'}</small></td><td class="n">${cLink&&(p.fono||s.contactoTel)?`<a class="btn sm org" href="${waL(p.fono||s.contactoTel,cMsg)}" target="_blank" rel="noopener">Enviar panel por WhatsApp</a> <button class="btn sm" data-cp="${esc(cLink)}">Copiar enlace</button>`:''}</td></tr></tbody></table></div>
+ <div class="row" style="margin-top:10px"><input id="aName" placeholder="Nombre" style="max-width:200px"><input id="aTel" type="tel" placeholder="Teléfono" style="max-width:180px"><button class="btn" id="aAdd">Agregar integrante</button><span class="sp"></span><button class="btn" id="upd">Enviar cambios del plan</button></div></div>`:''}
+ <div class="card" style="margin-top:14px"><h3>Bitácora</h3>${E.length?E.slice().reverse().slice(0,40).map(v=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b class="${v.tipo==='ayuda'||v.tipo==='alerta'?'bad':v.tipo==='llegamos'?'ok':''}">${esc(EVT[v.tipo]||v.tipo)}</b> · ${esc(v.nombre||'')} <small class="muted">${hhmm(v.ts)}</small>${v.texto&&v.tipo!=='retraso'?'<br><small>'+esc(v.texto)+'</small>':''}${v.tipo==='retraso'?(()=>{try{const r=JSON.parse(v.texto);return '<br><small>Nueva llegada '+hhmm(r.llegada)+(r.motivo?' · '+esc(r.motivo):'')+'</small>'}catch(x){return ''}})():''}</div>`).join(''):'<p class="muted">Sin eventos todavía.</p>'}</div>
+ <div class="row" style="margin-top:14px">${org?'<button class="btn" id="cancelS">Cancelar la salida</button>':''}<button class="btn" id="disc">Desconectar este teléfono</button></div>`;
+ groupMap('gmap',I,p.ruta||[])}
+function groupMap(id,I,ruta){if(!window.L||!$('#'+id))return;const m=L.map(id);gmap=m;
+ L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap, SRTM · © OpenTopoMap'}).addTo(m);
+ const pts=[];if(ruta.length>1){const pl=L.polyline(ruta.map(q=>[q[0],q[1]]),{color:'#ff6a13',weight:4}).addTo(m);pts.push(...ruta.map(q=>[q[0],q[1]]))}
+ I.filter(x=>x.lat!=null).forEach(x=>{const col=x.estado==='NECESITA AYUDA'?'#b52a1f':x.estado==='retrasado'?'#a86400':'#1f7a99';L.circleMarker([x.lat,x.lon],{radius:9,color:'#fff',weight:3,fillColor:col,fillOpacity:1}).bindTooltip(x.nombre+' · '+ago(x.ultimaVez),{permanent:true,direction:'top',offset:[0,-8]}).addTo(m);pts.push([x.lat,x.lon])});
+ if(pts.length>1)m.fitBounds(pts,{padding:[30,30]});else if(pts.length)m.setView(pts[0],14);else m.setView([+P().lat||-33.45,+P().lon||-70.6],11)}
+
+async function publish(){const p=P();const msg=$('#pubMsg');const ms=members(p);
+ if(!SERVER()){toast('Primero escribe la dirección del servidor');return}if(telN(p.myTel).length<8){toast('Escribe tu teléfono');return}
+ if(!p.contacto||telN(p.fono).length<8){toast('Escribe nombre y teléfono del contacto de seguridad');return}
+ msg.textContent='Publicando…';
+ try{const h=horasPlan(p);const j=await api('crear',Object.assign({plan:planPub(p),org:{nombre:p.myName,tel:p.myTel,rut:p.myRut,salud:p.mySalud},cupos:p.cupos,integrantes:ms.map(m=>({nombre:m.nombre,tel:m.tel})),contacto:{nombre:p.contacto,tel:p.fono,email:p.email}},h));
+  p.net={srv:SERVER(),salidaId:j.salidaId,codigo:j.codigo,t:j.orgToken,rol:'organizador',tel:telN(p.myTel),tokens:j.tokens,cTok:j.contactoToken,inv:j.invKey,pin:j.orgPin,q:[],share:true,alerta:h.horaAlerta};
+  const e=await api('estado',{t:j.orgToken});applySt(p,e);p.aviso=p.aviso;save();toast('Salida publicada. Comparte la invitación abierta.');drawGrupo()}catch(e){msg.textContent=e.message}}
+async function joinBy(d,srv){try{const j=await api('unir',d,srv);afterJoin(j,srv,null)}catch(e){toast(e.message)}}
+function afterJoin(j,srv,d){let p=S.plans.find(x=>x.net&&x.net.salidaId===j.salida.id);
+ if(!p){p=Object.assign(blankPlan(),j.salida.plan||{},{id:uid(),checks:{},extra:[],wx:null,net:null});S.plans.push(p)}
+ if(d){p.myName=d.nombre;p.myTel=d.tel;p.myRut=d.rut||'';p.mySalud=d.salud||''}
+ p.net=Object.assign(p.net||{q:[],share:true},{srv:srv||SERVER(),salidaId:j.salida.id,codigo:j.salida.codigo,t:j.token,rol:j.rol,tel:j.tel,pin:j.pin});applySt(p,j);
+ if(srv&&!S.cfg.server)S.cfg.server=srv;S.cur=p.id;invMode=null;$('#tabs').style.display='';save();history.replaceState(null,'',location.pathname+'#grupo');render();
+ $('#sosIn').innerHTML=`<div class="row"><h2 style="margin:0">${d?'¡Quedaste inscrito!':'Entraste a la salida'}</h2><span class="sp"></span><button class="btn" id="sosX">Cerrar</button></div><p style="font-size:18px">«${esc(j.salida.nombre)}»</p><div class="note g">Tu PIN es <b style="font-size:26px;letter-spacing:3px">${esc(j.pin||'')}</b><br><small>Guárdalo: lo necesitas para entrar desde otro teléfono o desde la app instalada.</small></div>${installBox()}<p>En <b>Grupo en línea</b> marcas la salida, los puntos de control y la llegada. En <b>Mapa y ruta</b>, <b>Pronóstico</b> y <b>Equipo</b> tienes toda la información de la salida.</p>`;$('#sos').showModal()}
+
+/* ---------- panel del contacto ---------- */
+function contactReport(){const s=cst.salida,pl=s.plan||{};return `REPORTE PARA RESCATISTAS – ${s.nombre}
+Estado: ${(EST[s.estado]||EST.planificada)[0]} · Hora de alerta: ${hhmm(s.horaAlerta)}
+Actividad: ${pl.actTxt||s.actividad} · Fecha: ${s.fecha} · Salida: ${hhmm(s.horaSalida)} · Llegada estimada: ${hhmm(s.horaLlegada)}
+Ruta: ${pl.km??'?'} km, +${pl.dmas??'?'} m, altura máx. ${pl.altMax??'?'} m
+Inicio de ruta: ${pl.lat!=null?(+pl.lat).toFixed(5)+', '+(+pl.lon).toFixed(5)+' https://www.google.com/maps?q='+pl.lat+','+pl.lon:'—'}
+Vehículo: ${pl.vehiculo||'—'} · Ropa visible: ${pl.ropa||'—'}
+INTEGRANTES (última posición conocida):
+${cst.integrantes.filter(m=>m.unido).map(m=>'• '+m.nombre+' '+telF(m.tel)+(m.rut?' · RUT '+m.rut:'')+(m.salud?' · Salud: '+m.salud:'')+(m.emergNombre?' · Emergencia: '+m.emergNombre+' '+telF(m.emergTel):'')+' — '+(m.estado||'')+(m.lat!=null?' — '+m.lat.toFixed(5)+', '+m.lon.toFixed(5)+' (±'+n0(m.acc)+' m) '+hhmm(m.ultimaVez)+' https://www.google.com/maps?q='+m.lat+','+m.lon:' — sin posición')).join('\n')}
+ÚLTIMOS EVENTOS:
+${cst.eventos.slice(-8).map(v=>hhmm(v.ts)+' '+(EVT[v.tipo]||v.tipo)+' — '+v.nombre+(v.texto&&v.tipo!=='retraso'?': '+v.texto:'')).join('\n')}`}
+function drawContacto(){if(gmap){gmap.remove();gmap=null}const a=$('#app');
+ if(!cst||!cst.salida){a.innerHTML=`<h2>Panel del contacto de seguridad</h2><p class="muted">${cst?.err?'<span class="bad">'+esc(cst.err)+'</span>':'Cargando…'}</p>`;return}
+ const s=cst.salida,e=EST[s.estado]||EST.planificada,I=cst.integrantes,E=cst.eventos;
+ a.innerHTML=`<h2>Panel del contacto de seguridad</h2><div class="risk" style="background:${e[1]};flex-wrap:wrap">${esc(e[0])}<span class="sp"></span><small style="font:15px 'Source Sans 3'">${cst.at?'actualizado '+ago(new Date(cst.at).toISOString()):''}</small></div>
+ <p style="font-size:18px"><b>${esc(s.nombre)}</b> · organiza ${esc(s.orgNombre)} ${esc(telF(s.orgTel))}<br>Llegada estimada ${hhmm(s.horaLlegada)} · <b>Hora de alerta ${hhmm(s.horaAlerta)}</b> · <span id="cntd">${cntd(s.horaAlerta)}</span></p>
+ ${['alerta','emergencia'].includes(s.estado)?`<div class="note b"><b>Qué hacer ahora</b><ol><li>Intenta comunicarte con el grupo (botones de WhatsApp abajo o llamada).</li><li>Si no responden, llama al <b>136</b> (Socorro Andino) o al <b>133</b> (Carabineros).</li><li>Copia el reporte y entrégalo: trae la ruta, los integrantes y su última posición conocida.</li></ol></div>`:`<div class="note">Si a la hora de alerta el grupo no marcó «Llegamos», esta pantalla se pone roja${s.alertaEnviada?'':' y te llega un correo'}. Déjala abierta o vuelve a revisarla.</div>`}
+ <div class="row" style="margin:10px 0"><a class="btn org" href="tel:136">Llamar 136</a><a class="btn org" href="tel:133">Llamar 133</a><button class="btn pri" id="cRep">Copiar reporte para rescatistas</button><button class="btn" id="cSeen">Avisar que estoy atento</button><button class="btn" id="sync">Actualizar</button></div>
+ <div class="grid g2"><div class="card scroll"><h3>Integrantes</h3><table><thead><tr><th>Nombre</th><th>Estado</th><th>Última señal</th><th></th></tr></thead><tbody>${I.map(m=>`<tr><td><b>${esc(m.nombre)}</b><br><small class="muted">${esc(telF(m.tel))}</small>${priv(m)}</td><td class="${MST[m.estado]||''}">${esc(m.estado||'')}</td><td>${m.ultimaVez?ago(m.ultimaVez):'—'}${m.lat!=null?`<br><a href="https://www.google.com/maps?q=${m.lat},${m.lon}" target="_blank" rel="noopener"><small>ver posición</small></a>`:''}</td><td><a class="btn sm" href="${waL(m.tel,'Hola '+m.nombre+', soy tu contacto de seguridad. ¿Cómo están?')}" target="_blank" rel="noopener">WhatsApp</a></td></tr>`).join('')}</tbody></table></div>
+ <div class="card"><h3>Mapa</h3>${window.L?'<div id="cmap" style="height:320px;border-radius:10px"></div>':'<p class="muted">Mapa no disponible; usa «ver posición».</p>'}</div></div>
+ <div class="card" style="margin-top:14px"><h3>Bitácora</h3>${E.slice().reverse().slice(0,40).map(v=>`<div style="padding:6px 0;border-bottom:1px solid var(--line)"><b class="${v.tipo==='ayuda'||v.tipo==='alerta'?'bad':v.tipo==='llegamos'?'ok':''}">${esc(EVT[v.tipo]||v.tipo)}</b> · ${esc(v.nombre||'')} <small class="muted">${hhmm(v.ts)}</small>${v.texto&&v.tipo!=='retraso'?'<br><small>'+esc(v.texto)+'</small>':''}</div>`).join('')}</div>
+ <details class="card" style="margin-top:14px"><summary>Ver el reporte completo</summary><pre style="white-space:pre-wrap;font-size:14px">${esc(contactReport())}</pre></details>`;
+ groupMap('cmap',I,s.plan?.ruta||[])}
+
+
+/* ---------- instalación e invitación ---------- */
+let invMode=null,inv=null,deferredInstall=null;
+window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();deferredInstall=e;refreshInst()});
+window.addEventListener('appinstalled',()=>{deferredInstall=null;toast('App instalada');refreshInst()});
+const isStandalone=()=>matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+const isIOS=()=>/iphone|ipad|ipod/i.test(navigator.userAgent);
+function installInner(){if(isStandalone())return '<span class="ok">✔ Estás usando la app instalada.</span>';
+ if(deferredInstall)return '<div class="row"><button class="btn org" id="instB">Instalar la app en este teléfono</button><small class="muted">Queda en tu pantalla de inicio y funciona sin señal.</small></div>';
+ if(isIOS())return '<b>Instálala en tu iPhone:</b> en Safari toca Compartir (el cuadrado con la flecha hacia arriba) y luego «Agregar a pantalla de inicio».';
+ return '<small class="muted">Para instalarla: menú del navegador (⋮) → «Instalar app» o «Agregar a pantalla de inicio».</small>'}
+const installBox=()=>`<div class="card instBox noprint" style="margin-bottom:14px">${installInner()}</div>`;
+function refreshInst(){document.querySelectorAll('.instBox').forEach(b=>b.innerHTML=installInner())}
+async function loadInv(){try{inv=await api('vista',{i:invMode.i},invMode.srv);inv.err=''}catch(e){inv={err:e.message}}drawInvitacion()}
+function drawInvitacion(){if(gmap){gmap.remove();gmap=null}const a=$('#app');
+ if(!inv){a.innerHTML=installBox()+'<p>Cargando la invitación…</p>';return}
+ if(inv.err){a.innerHTML=installBox()+`<h2>Invitación</h2><div class="note b">${esc(inv.err)}</div><p class="muted">${navigator.onLine?'Pide al organizador que te reenvíe el enlace.':'Sin conexión: abre el enlace cuando tengas señal.'}</p>`;return}
+ const sa=inv.salida,pl=Object.assign(blankPlan(),sa.plan||{}),c=calc(pl),st=(pl.ruta||[]).length>1?stats(pl.ruta):null,G=gearFor(pl);
+ const lleno=inv.cupos!=null&&inv.inscritos>=inv.cupos,fch=parseD(pl.fecha).toLocaleDateString('es-CL',{weekday:'long',day:'numeric',month:'long'});
+ const K=(l,v,m)=>`<div class="kpi"><div class="l">${l}</div><div class="big" style="font-size:26px">${v}</div>${m?`<div class="m">${m}</div>`:''}</div>`;
+ a.innerHTML=`${installBox()}<p class="muted" style="margin:0">${esc(sa.orgNombre)} te invita a</p><h2>${esc(sa.nombre)}</h2>
+ <div class="grid g2"><div class="card"><div class="grid g4">${K('Actividad',esc(ACT[pl.act]||pl.act).split(' (')[0])}${K('Fecha',esc(fch),'salida '+esc(pl.hora)+' h'+(+pl.dias>1?' · '+pl.dias+' días':''))}${K('Distancia',n1(pl.km)+' km')}${K('Desnivel',pl.act==='kayak'?'—':'+'+n0(pl.dmas)+' m','hasta '+n0(pl.altMax)+' m')}${K(+pl.dias>1?'Actividad por día':'Tiempo estimado',hm(c.perDay))}${K('Llegada estimada',clock(c.arr))}${K('Nivel del grupo',NIV[pl.nivel]||'—')}${K('Inscritos',inv.inscritos+(inv.cupos!=null?' / '+inv.cupos:''),inv.nombres.map(esc).join(', '))}</div>
+ ${pl.act==='moto'?'<div class="note">Moto con patente, permiso de circulación, SOAP y revisión técnica al día, y licencia clase C.</div>':''}</div>
+ <div class="card"><h3>La ruta</h3>${st?(window.L?'<div id="imap" style="height:300px;border-radius:10px"></div>':'')+'<div class="fig prof"><svg id="iprof" role="img" aria-label="Perfil de la ruta"></svg></div>':'<p class="muted">El organizador aún no carga el trazado. Punto de inicio: <a href="https://www.google.com/maps?q='+pl.lat+','+pl.lon+'" target="_blank" rel="noopener">ver en el mapa</a>.</p>'}</div></div>
+ <div class="grid g2" style="margin-top:14px"><div class="card">${!inv.abierta?'<div class="note w">Las inscripciones de esta salida están cerradas.</div>':lleno?'<div class="note w">No quedan cupos. Escríbele al organizador.</div>':`<h3>Inscribirme</h3><div class="fgrid"><label class="f">Nombre y apellido<input id="iNom" autocomplete="name"></label><label class="f">Teléfono (WhatsApp)<input id="iTel" type="tel" autocomplete="tel" placeholder="9 1234 5678"></label><label class="f">RUT<input id="iRut" placeholder="12.345.678-9"></label><label class="f">Tu nivel<select id="iNiv">${Object.entries(NIV).map(x=>`<option value="${x[0]}"${x[0]==='inter'?' selected':''}>${x[1]}</option>`).join('')}</select></label><label class="f">Contacto de emergencia<input id="iENom" placeholder="Nombre"></label><label class="f">Teléfono de ese contacto<input id="iETel" type="tel"></label><label class="f wide">Información de salud relevante (opcional)<textarea id="iSal" rows="2" placeholder="Alergias, medicamentos, condiciones"></textarea><small>Solo la ven el organizador y el contacto de seguridad de la salida.</small></label></div>
+ <label class="c" style="margin-top:8px"><input type="checkbox" id="iOk">Acepto compartir estos datos y, si lo activo, mi ubicación con el grupo durante la salida.</label><div class="row" style="margin-top:10px"><button class="btn org" id="insB" style="min-height:54px">Inscribirme</button></div>`}
+ <details style="margin-top:14px"><summary class="muted">¿Ya estás inscrito? Entra con tu PIN</summary><div class="fgrid" style="margin-top:8px"><label class="f">Teléfono<input id="eTel" type="tel"></label><label class="f">PIN<input id="ePin" inputmode="numeric" maxlength="4"></label></div><div class="row" style="margin-top:8px"><button class="btn pri" id="entB">Entrar</button></div></details></div>
+ <div class="card"><h3>Equipo que necesitas</h3>${G.map(([g,it])=>`<p style="margin:6px 0"><b>${g}:</b> ${it.map(i=>esc(i[1])).join(' · ')}</p>`).join('')}</div></div>
+ <p class="muted" style="margin-top:14px"><small>Salida Segura · al inscribirte quedas conectado al grupo: verás la ruta completa, el pronóstico y podrás marcar tus puntos de control. Organiza: ${esc(sa.orgNombre)} ${esc(telF(sa.orgTel))} · <a href="${waL(sa.orgTel,'Hola '+sa.orgNombre+', tengo una consulta sobre «'+sa.nombre+'»')}" target="_blank" rel="noopener">escribirle por WhatsApp</a></small></p>`;
+ if(st){if(window.L&&$('#imap')){const m=L.map('imap');gmap=m;L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{maxZoom:17,attribution:'© OpenStreetMap, SRTM · © OpenTopoMap'}).addTo(m);const ll=pl.ruta.map(q=>[q[0],q[1]]);const pol=L.polyline(ll,{color:'#ff6a13',weight:5}).addTo(m);L.circleMarker(ll[0],{radius:7,color:'#fff',weight:2,fillColor:'#227a4a',fillOpacity:1}).bindTooltip('Inicio').addTo(m);L.circleMarker(ll[ll.length-1],{radius:7,color:'#fff',weight:2,fillColor:'#b52a1f',fillOpacity:1}).bindTooltip('Fin').addTo(m);m.fitBounds(pol.getBounds(),{padding:[20,20]})}drawProf(st,'iprof')}}
+async function inscribir(){const g=id=>$(id).value.trim();if(!g('#iNom')||telN(g('#iTel')).length<8){toast('Escribe tu nombre y un teléfono válido');return}if(!$('#iOk').checked){toast('Marca la casilla para aceptar compartir tus datos con el grupo');return}
+ const d={i:invMode.i,nombre:g('#iNom'),tel:g('#iTel'),rut:g('#iRut'),nivel:$('#iNiv').value,emergNombre:g('#iENom'),emergTel:g('#iETel'),salud:g('#iSal')};
+ const b=$('#insB');b.disabled=true;b.textContent='Inscribiendo…';
+ try{const j=await api('inscribir',d,invMode.srv);afterJoin(j,invMode.srv,d)}catch(e){toast(e.message);b.disabled=false;b.textContent='Inscribirme'}}
+
+/* ---------- render y eventos ---------- */
+let cur='plan';
+function render(){if(gmap){gmap.remove();gmap=null}if(invMode){cur='inv';drawInvitacion();return}if(contactMode){cur='contacto';drawContacto();return}const h=(location.hash||'#plan').slice(1);cur=V[h]&&h!=='contacto'?h:'plan';if(map){map.remove();map=null}
+ document.querySelectorAll('#tabs a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+cur));
+ $('#app').innerHTML=V[cur]();
+ if(cur==='plan')drawPlanOut();if(cur==='mapa'){cvMode=false;initMap()}if(cur==='clima')drawWx();if(cur==='equipo')gearSum();if(cur==='grupo')drawGrupo()}
+const ro=new ResizeObserver(()=>{if(invMode&&inv&&!inv.err&&(inv.salida.plan?.ruta||[]).length>1)drawProf(stats(inv.salida.plan.ruta),'iprof');if(cur==='plan'){const p=P();drawDay(p,calc(p))}if(cur==='clima')drawWx();if(cur==='mapa'){drawProf(P().ruta.length?stats(P().ruta):null);if(!map||cvMode)drawCanvas()}});ro.observe(document.body);
+function dl(name,text,type){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},600)}
+document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(t.dataset.m!=null){P().miembros[+t.dataset.m][t.dataset.f]=t.value;save();if(cur==='plan')drawPlanOut();return}if(t.dataset.cfg){S.cfg[t.dataset.cfg]=t.value.trim();save();return}if(!k)return;const p=P();p[k]=t.type==='checkbox'?t.checked:t.type==='number'?(t.value===''?'':+t.value):t.value;if(k==='lat'||k==='lon'||k==='altMax'||k==='altIni')p.wx=p.wx;delete p.demo;save();if(cur==='plan')drawPlanOut()});
+document.addEventListener('change',e=>{const t=e.target;const p=P();
+ if(t.dataset.k==='act'){save();render()}else if(t.dataset.k==='dias'){save();if(cur==='plan')drawPlanOut()}
+ if(t.id==='shareT'&&p.net){p.net.share=t.checked;save();toast(t.checked?'Compartiendo ubicación (requiere GPS activo)':'Ya no compartes tu ubicación')}
+ if(t.dataset.g){p.checks[t.dataset.g]=t.checked;save();gearSum()}
+ if(t.dataset.x!=null){p.extra[+t.dataset.x].ok=t.checked;save();gearSum()}
+ if(t.id==='gpx'&&t.files[0]){const r=new FileReader();r.onload=()=>{const pts=parseGPX(r.result);if(pts.length<2){toast('No se encontraron puntos en el GPX');return}p.ruta=pts.length>4000?pts.filter((_,i)=>i%Math.ceil(pts.length/4000)===0):pts;p.lat=pts[0][0];p.lon=pts[0][1];save();refreshRoute(true);toast(pts.length+' puntos importados')};r.readAsText(t.files[0])}
+ if(t.id==='rs'&&t.files[0]){const r=new FileReader();r.onload=()=>{try{const j=JSON.parse(r.result);if(!Array.isArray(j.plans))throw 0;S=j;save();render();toast('Respaldo restaurado')}catch(x){toast('Archivo no válido')}};r.readAsText(t.files[0])}});
+document.addEventListener('click',e=>{const t=e.target.closest('button,[data-go]');if(!t)return;const d=t.dataset,p=P();
+ if(d.go){location.hash=d.go;return}
+ if(d.wd){wxSel=d.wd;document.querySelectorAll('#wxDays button').forEach(b=>b.classList.toggle('on',b===t));drawWx();return}
+ if(d.open){S.cur=d.open;save();location.hash='plan';render();return}
+ if(d.dup){const s=S.plans.find(x=>x.id===d.dup);const c=JSON.parse(JSON.stringify(s));c.id=uid();c.nombre=(s.nombre||'Salida')+' (copia)';c.aviso=false;c.checks={};c.net=null;S.plans.push(c);S.cur=c.id;save();render();return}
+ if(d.del){if(S.plans.length===1){toast('Debe quedar al menos una salida');return}if(t.dataset.sure){S.plans=S.plans.filter(x=>x.id!==d.del);if(S.cur===d.del)S.cur=S.plans[0].id;save();render()}else{t.dataset.sure=1;t.textContent='¿Seguro? Toca otra vez';t.classList.add('org')}return}
+ if(d.xd!=null){p.extra.splice(+d.xd,1);save();render();return}
+ if(d.md!=null){p.miembros.splice(+d.md,1);save();render();return}
+ if(d.share!=null){if(navigator.share)navigator.share({text:d.share}).catch(()=>{});else navigator.clipboard?.writeText(d.share).then(()=>toast('Texto copiado: pégalo donde quieras'));return}
+ if(d.cp!=null){navigator.clipboard?.writeText(d.cp).then(()=>toast('Enlace copiado'),()=>toast(d.cp));return}
+ if(d.ev){if(d.ev==='retraso'){retOpen=!retOpen;drawGrupo();return}if(d.ev==='ayuda'){sosSure=true;drawGrupo();return}send(d.ev);return}
+ switch(t.id){
+ case'sosBtn':sosOpen();break;case'sosX':$('#sos').close();break;
+ case'sosCp':navigator.clipboard?.writeText($('#sosMsg').value).then(()=>toast('Mensaje copiado'),()=>{$('#sosMsg').select();toast('Selecciona y copia el texto')});break;
+ case'newP':{const n=blankPlan();n.nombre='Nueva salida';n.lat=p.lat;n.lon=p.lon;S.plans.push(n);S.cur=n.id;save();location.hash='plan';render();break}
+ case'geo':navigator.geolocation?navigator.geolocation.getCurrentPosition(pos=>{p.lat=+pos.coords.latitude.toFixed(5);p.lon=+pos.coords.longitude.toFixed(5);if(pos.coords.altitude)p.altIni=Math.round(pos.coords.altitude);save();render();toast('Ubicación tomada')},()=>toast('No se pudo obtener la ubicación'),{enableHighAccuracy:true,timeout:20000}):toast('GPS no disponible');break;
+ case'cpH':navigator.clipboard?.writeText($('#hoja').value).then(()=>toast('Hoja de ruta copiada'),()=>{$('#hoja').select();toast('Selecciona y copia el texto')});break;
+ case'dlH':dl('hoja-de-ruta-'+p.fecha+'.txt',$('#hoja').value,'text/plain');break;
+ case'prH':print();break;
+ case'draw':drawing=!drawing;t.classList.toggle('on',drawing);t.textContent=drawing?'Terminar dibujo':'Dibujar ruta';if(drawing&&!map)toast('Dibujar requiere el mapa en línea');break;
+ case'undo':p.ruta.pop();save();refreshRoute();break;
+ case'clrR':if(t.dataset.sure){p.ruta=[];save();refreshRoute();t.textContent='Borrar ruta';delete t.dataset.sure;t.classList.remove('org')}else{t.dataset.sure=1;t.textContent='¿Borrar? Toca otra vez';t.classList.add('org')}break;
+ case'elev':getElev();break;
+ case'expG':p.ruta.length?dl((p.nombre||'ruta').replace(/[^\wáéíóúñ -]/gi,'')+'.gpx',toGPX(p.ruta,p.nombre||'Ruta'),'application/gpx+xml'):toast('No hay ruta');break;
+ case'expT':track.length?dl('mi-recorrido-'+today()+'.gpx',toGPX(track,'Mi recorrido'),'application/gpx+xml'):toast('Aún no hay recorrido grabado');break;
+ case'useR':{if(p.ruta.length<2){toast('No hay ruta');break}const st=stats(p.ruta);p.km=+(st.d/1000).toFixed(1);p.lat=p.ruta[0][0];p.lon=p.ruta[0][1];if(st.hasE){p.dmas=Math.round(st.up);p.dmenos=Math.round(st.dn);p.altMax=Math.round(st.mx);p.altIni=Math.round(p.ruta[0][2]??p.altIni)}save();toast('Datos de la ruta copiados al plan');location.hash='plan';break}
+ case'gpsB':gpsToggle();break;
+ case'cv2':cvMode=!cvMode;if(cvMode){if(map){map.remove();map=null}drawCanvas();t.textContent='Volver al mapa'}else render();break;
+ case'wxB':fetchWx();break;
+ case'xAdd':{const n=$('#xN').value.trim();if(n){p.extra.push({n,g:+$('#xG').value||0,ok:false});save();render()}break}
+ case'mAdd':p.miembros=p.miembros||[];p.miembros.push({nombre:'',tel:'',rut:''});save();render();setTimeout(()=>{const a=document.querySelectorAll('[data-f=nombre]');a[a.length-1]?.focus()},50);break;
+ case'pub':publish();break;
+ case'ping':{const m=$('#pingMsg');m.textContent='Probando…';api('ping').then(j=>m.textContent='Conectado ('+j.version+')',e=>m.textContent=e.message);break}
+ case'join':joinBy({codigo:$('#jCode').value.trim().toUpperCase(),tel:$('#jTel').value,pin:$('#jPin').value.trim(),nombre:$('#jName').value.trim()});break;
+ case'sync':flush();poll();break;
+ case'rCancel':retOpen=false;drawGrupo();break;
+ case'rSend':{const v=$('#rHora').value;if(!v){toast('Escribe la nueva hora');break}const d0=new Date(),[hh,mi]=v.split(':').map(Number);d0.setHours(hh,mi,0,0);if(d0.getTime()<Date.now()-18e5)d0.setDate(d0.getDate()+1);const al=new Date(d0.getTime()+(+p.alertaH||2)*36e5);send('retraso',JSON.stringify({llegada:d0.toISOString(),alerta:al.toISOString(),motivo:$('#rMot').value.trim()}));p.net.alerta=al.toISOString();retOpen=false;save();drawGrupo();break}
+ case'sosNo':sosSure=false;drawGrupo();break;
+ case'sosGo':{const tx=$('#sosTxt').value.trim();sosSure=false;send('ayuda',tx);sosOpen();break}
+ case'sosAll':send('ayuda','Pedido desde el botón Emergencia');t.textContent='Aviso enviado al grupo y al contacto';t.disabled=true;break;
+ case'aAdd':{const nm=$('#aName').value.trim(),tl=$('#aTel').value;if(telN(tl).length<8){toast('Teléfono no válido');break}api('agregar',{t:p.net.t,integrantes:[{nombre:nm,tel:tl}]},p.net.srv).then(j=>{p.net.tokens=Object.assign(p.net.tokens||{},j.tokens);p.miembros.push({nombre:nm,tel:tl,rut:''});save();poll();toast('Integrante agregado: envíale la invitación')},e=>toast(e.message));break}
+ case'upd':api('actualizar',Object.assign({t:p.net.t,plan:planPub(p),contacto:{nombre:p.contacto,tel:p.fono,email:p.email}},horasPlan(p)),p.net.srv).then(j=>{applySt(p,j);save();drawGrupo();toast('Cambios enviados al grupo')},e=>toast(e.message));break;
+ case'cancelS':if(t.dataset.sure){send('cancelada')}else{t.dataset.sure=1;t.textContent='¿Cancelar la salida? Toca otra vez';t.classList.add('org')}break;
+ case'disc':if(t.dataset.sure){p.net=null;save();render()}else{t.dataset.sure=1;t.textContent='¿Desconectar? Toca otra vez';t.classList.add('org')}break;
+ case'cRep':navigator.clipboard?.writeText(contactReport()).then(()=>toast('Reporte copiado'),()=>toast('Abre «Ver el reporte completo» y cópialo'));break;
+ case'cSeen':api('visto',{c:contactMode.c},contactMode.srv).then(j=>{cst=j;cst.at=Date.now();drawContacto();toast('El grupo verá que estás atento')},e=>toast(e.message));break;
+ case'instB':if(deferredInstall){deferredInstall.prompt();deferredInstall.userChoice.finally(()=>{deferredInstall=null;refreshInst()})}break;
+ case'insB':inscribir();break;
+ case'entB':joinBy({i:invMode.i,tel:$('#eTel').value,pin:$('#ePin').value.trim()},invMode.srv);break;
+ case'cupS':api('actualizar',{t:p.net.t,cupos:$('#cupI').value===''?0:+$('#cupI').value,abierta:$('#abiI').checked},p.net.srv).then(j=>{applySt(p,j);save();drawGrupo();toast('Inscripciones actualizadas')},e=>toast(e.message));break;
+ case'bk':dl('salidas-respaldo-'+today()+'.json',JSON.stringify(S),'application/json');break}});
+window.addEventListener('hashchange',render);
+window.addEventListener('online',()=>{const s=$('#netSt');if(s)s.textContent='En línea'});window.addEventListener('offline',()=>{const s=$('#netSt');if(s)s.textContent='Sin conexión'});
+const QS=new URLSearchParams(location.search);
+if(QS.get('i')){const sid=QS.get('i').split('.')[0];const ya=S.plans.find(x=>x.net&&x.net.salidaId===sid);if(ya){S.cur=ya.id;save();history.replaceState(null,'',location.pathname+'#grupo')}else{invMode={i:QS.get('i'),srv:QS.get('srv')||SERVER()};document.getElementById('tabs').style.display='none'}}
+if(QS.get('c')){contactMode={c:QS.get('c'),srv:QS.get('srv')||SERVER()};document.getElementById('tabs').style.display='none'}
+render();
+if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol))navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(invMode)loadInv();else if(contactMode)poll();else if(QS.get('t'))joinBy({t:QS.get('t')},QS.get('srv')||undefined);else if(P().net){flush();poll()}
+}
+</script>
+</body>
+</html>
