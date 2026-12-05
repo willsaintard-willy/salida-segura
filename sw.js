@@ -1,5 +1,5 @@
 /* Salida Segura · service worker: la app funciona sin señal y guarda las zonas del mapa ya vistas */
-const V = 'salida-segura-v3';
+const V = 'salida-segura-v4';
 const TILES = 'salida-segura-mapas';
 const CORE = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   'https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js',
