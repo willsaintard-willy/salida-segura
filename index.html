@@ -436,8 +436,8 @@ function sosOpen(){const p=P(),pos=me?`${me[0].toFixed(5)}, ${me[1].toFixed(5)} 
  $('#sos').showModal()}
 
 /* ---------- grupo en línea ---------- */
-const CONFIG={SERVER:'',APP:''}; // ← al publicar la app, pega aquí la dirección /exec del servidor y la dirección web de la app
-S.cfg=S.cfg||{server:'',app:''};
+	 // ← al publicar la app, pega aquí la dirección /exec del servidor y la dirección web de la app
+S.cfg=S.cfg||{server:'https://script.google.com/macros/s/AKfycbzeNrO7drUk_EmJ3d7AN_Df6z87zGo5TlCcaXepUGMm4mUVj9G4cKCysOBQVB7-99XKMw/exec',app:'https://willsaintard-willy.github.io/salida-segura/'};
 const SERVER=()=>(S.cfg.server||CONFIG.SERVER||'').trim();
 function appURL(){const a=(S.cfg.app||CONFIG.APP||'').trim();if(a)return a;if(/^https?:$/.test(location.protocol))return location.origin+location.pathname;return ''}
 const telN=t=>{let s=String(t||'').replace(/\D/g,'');if(s.length===9&&s[0]==='9')s='56'+s;if(s.length===8)s='569'+s;return s};
