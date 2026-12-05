@@ -421,7 +421,7 @@ V.ley=()=>`<h2>Normativa y responsabilidades en Chile</h2><p class="muted">Resum
 V.salidas=()=>`${installBox()}<div class="row"><h2 style="margin:0">Mis salidas</h2><span class="sp"></span><button class="btn pri" id="newP">+ Nueva salida</button></div>
 <div class="grid g3" style="margin-top:12px">${S.plans.map(p=>`<div class="card"><h3>${esc(p.nombre||'Sin nombre')}</h3><p class="muted">${esc(ACT[p.act])}<br>${parseD(p.fecha).toLocaleDateString('es-CL',{dateStyle:'long'})} · ${p.dias} día(s) · ${n1(p.km)} km</p><div class="row">${p.id===S.cur?'<b class="ok">Abierta</b>':`<button class="btn" data-open="${p.id}">Abrir</button>`}<button class="btn" data-dup="${p.id}">Duplicar</button><button class="btn" data-del="${p.id}">Eliminar</button></div></div>`).join('')}</div>
 ${appURL()?`<div class="card" style="margin-top:14px"><h3>Compartir la app</h3><p class="muted">Cualquiera que la instale puede organizar sus propias salidas e invitar a su grupo.</p><div class="row"><a class="btn org" href="https://wa.me/?text=${encodeURIComponent('Te recomiendo Salida Segura para planificar salidas outdoor y avisar a tu contacto de seguridad: '+appURL())}" target="_blank" rel="noopener">Enviar por WhatsApp</a><button class="btn" data-share="${esc('Salida Segura: planifica tus salidas outdoor y vuelve a casa. '+appURL())}">Compartir…</button></div></div>`:''}
-<div class="card" style="margin-top:14px"><h3>Respaldo</h3><div class="row"><button class="btn" id="bk">Descargar respaldo</button><label class="btn">Restaurar respaldo<input type="file" id="rs" accept=".json" hidden></label></div><p class="muted"><small>Todo se guarda en este dispositivo; nada se envía a servidores. Pronósticos y altitudes se consultan a Open-Meteo solo con tus coordenadas.</small></p></div>`;
+<div class="card" style="margin-top:14px"><h3>Respaldo</h3><div class="row"><button class="btn" id="bk">Descargar respaldo</button><label class="btn">Restaurar respaldo<input type="file" id="rs" accept=".json" hidden></label></div><p class="muted"><small>Salida Segura ${APP_VER} · todo se guarda en este dispositivo; nada se envía a servidores. Pronósticos y altitudes se consultan a Open-Meteo solo con tus coordenadas.</small></p></div>`;
 
 /* ---------- emergencia ---------- */
 function sosOpen(){const p=P(),pos=me?`${me[0].toFixed(5)}, ${me[1].toFixed(5)} (±${n0(me[3])} m)`:null;
@@ -436,16 +436,20 @@ function sosOpen(){const p=P(),pos=me?`${me[0].toFixed(5)}, ${me[1].toFixed(5)} 
  $('#sos').showModal()}
 
 /* ---------- grupo en línea ---------- */
-	 // ← al publicar la app, pega aquí la dirección /exec del servidor y la dirección web de la app
+const CONFIG={SERVER:'https://script.google.com/macros/s/AKfycbzeNrO7drUk_EmJ3d7AN_Df6z87zGo5TlCcaXepUGMm4mUVj9G4cKCysOBQVB7-99XKMw/exec',APP:'https://willsaintard-willy.github.io/salida-segura/'}; // ← al publicar la app, pega aquí la dirección /exec del servidor y la dirección web de la app
 S.cfg=S.cfg||{server:'https://script.google.com/macros/s/AKfycbzeNrO7drUk_EmJ3d7AN_Df6z87zGo5TlCcaXepUGMm4mUVj9G4cKCysOBQVB7-99XKMw/exec',app:'https://willsaintard-willy.github.io/salida-segura/'};
-const SERVER=()=>(S.cfg.server||CONFIG.SERVER||'').trim();
+const APP_VER='v3.2';
+// Limpia la dirección del servidor: quita repeticiones, espacios y /exec duplicados; acepta que peguen solo el ID AKfy…
+function cleanServer(u){u=String(u||'').trim();if(!u)return '';const all=u.match(/https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/(exec|dev)/g);if(all)return all[all.length-1];const id=u.match(/AKfy[A-Za-z0-9_-]{20,}/);if(id)return 'https://script.google.com/macros/s/'+id[0]+'/exec';return u.replace(/\/exec(\/exec)+$/,'/exec')}
+const SERVER=()=>cleanServer(S.cfg.server||CONFIG.SERVER);
 function appURL(){const a=(S.cfg.app||CONFIG.APP||'').trim();if(a)return a;if(/^https?:$/.test(location.protocol))return location.origin+location.pathname;return ''}
 const telN=t=>{let s=String(t||'').replace(/\D/g,'');if(s.length===9&&s[0]==='9')s='56'+s;if(s.length===8)s='569'+s;return s};
 const telF=t=>{const s=telN(t);return s.startsWith('569')&&s.length===11?'+56 9 '+s.slice(3,7)+' '+s.slice(7):s?'+'+s:''};
 const waL=(tel,txt)=>'https://wa.me/'+telN(tel)+'?text='+encodeURIComponent(txt);
 async function api(a,d={},srv){const u=(srv||SERVER());if(!u)throw new Error('Falta la dirección del servidor');
- const r=await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({a},d)),redirect:'follow'});
- const j=await r.json();if(!j.ok)throw new Error(j.error||'Error del servidor');return j}
+ let r;try{r=await fetch(u,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({a},d)),redirect:'follow'})}
+ catch(e){throw new Error(navigator.onLine?'No se pudo conectar con el servidor. Revisa en Apps Script que la implementación sea «Aplicación web», ejecutada como «Yo» y con acceso «Cualquier usuario», y que la dirección termine en /exec.':'Sin conexión a internet')}
+ let j;try{j=await r.json()}catch(e){throw new Error(/\/dev$/.test(u)?'Estás usando la dirección /dev (solo de prueba). Usa la que termina en /exec.':'El servidor respondió algo que no es la app (¿pide iniciar sesión?). Revisa que el acceso sea «Cualquier usuario».')}if(!j.ok)throw new Error(j.error||'Error del servidor');return j}
 const ago=iso=>{if(!iso)return '—';const m=Math.round((Date.now()-Date.parse(iso))/6e4);return m<1?'recién':m<60?'hace '+m+' min':m<1440?'hace '+Math.floor(m/60)+' h '+pad(m%60)+' min':'hace '+Math.floor(m/1440)+' d'};
 const hhmm=iso=>iso?new Date(iso).toLocaleString('es-CL',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}):'—';
 const EVT={creada:'Salida publicada',inscrito:'Se inscribió',unido:'Se unió',salimos:'Salimos',control:'Punto de control',ok:'Todo bien',retraso:'Retraso',llegamos:'Llegamos',ayuda:'NECESITA AYUDA',resuelto:'Emergencia resuelta',cancelada:'Salida cancelada',alerta:'Alerta enviada al contacto',contacto_visto:'Contacto atento',nota:'Nota'};
@@ -476,25 +480,28 @@ function cntd(iso){if(!iso)return '';const m=Math.round((Date.parse(iso)-Date.no
 const priv=m=>(m.rut?'<br><small>RUT '+esc(m.rut)+'</small>':'')+(m.emergNombre?'<br><small>Emergencia: '+esc(m.emergNombre)+' '+esc(telF(m.emergTel))+'</small>':'')+(m.salud?'<br><small class="warn">Salud: '+esc(m.salud)+'</small>':'');
 async function diag(){const o=$('#diagOut');if(!o)return;const L=[],ok=(b,t)=>L.push(`<div>${b===true?'<span class="ok">✔</span>':b===false?'<span class="bad">✘</span>':'<span class="warn">!</span>'} ${t}</div>`),show=()=>o.innerHTML=L.join('');
  const file=!/^https?:$/.test(location.protocol);
+ L.push('<div class="muted">App Salida Segura '+APP_VER+'</div>');
+ if(SERVER())L.push('<div class="muted">Servidor: '+esc(SERVER())+'</div>');
+ if(S.cfg.server&&S.cfg.server!==SERVER()){ok(null,'La dirección del servidor estaba mal escrita (repetida o con espacios). Se corrigió.');S.cfg.server=SERVER();save()}
  ok(!file,file?'Estás abriendo la app como <b>archivo</b> en tu equipo. Así no se pueden crear enlaces automáticos, no se instala y en algunos teléfonos el GPS no funciona. Ábrela desde su dirección web (GitHub Pages).':'La app se abre desde una dirección web: '+esc(location.origin+location.pathname));
  ok(!!appURL(),appURL()?'Dirección para los enlaces: '+esc(appURL()):'Falta la dirección web de la app: escríbela en «Dirección web de esta app».');
  if(appURL()&&!/^https:\/\//.test(appURL())&&!/localhost/.test(appURL()))ok(false,'La dirección de la app debe empezar con https://');
  ok(isSecureContext?true:false,isSecureContext?'Conexión segura: GPS e instalación disponibles.':'Conexión no segura: el GPS y la instalación pueden fallar.');
  ok('serviceWorker' in navigator&&!file?!!(await navigator.serviceWorker.getRegistration().catch(()=>null)):null,'Funcionamiento sin señal (service worker)'+(file?': no disponible al abrir como archivo':''));
  if(!SERVER()){ok(false,'Falta la dirección del servidor (/exec).');show();return}
- if(!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/.test(SERVER())&&!/localhost/.test(SERVER()))ok(null,'La dirección del servidor debería verse así: https://script.google.com/macros/s/…/exec');
+ if(!/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(SERVER())&&!/localhost/.test(SERVER()))ok(null,'La dirección del servidor debería verse así: https://script.google.com/macros/s/…/exec');
  L.push('<div class="muted">Consultando el servidor…</div>');show();L.pop();
  try{const j=await api('ping');const v=parseFloat(String(j.version).slice(1))||1;
   ok(v>=2.1,v>=2.1?'Servidor '+esc(j.version)+' activo.':v>=2?'Servidor '+esc(j.version)+': actualízalo a la v2.1 (corrige teléfonos y fechas en la planilla).':'Servidor '+esc(j.version)+': es la versión anterior, <b>sin invitaciones</b>. Pega el código nuevo y publica una NUEVA VERSIÓN de la implementación.')}
  catch(e){ok(false,'No responde el servidor: '+esc(e.message)+'. Revisa que la implementación sea «Aplicación web», ejecutada como «Yo» y con acceso para «Cualquier usuario» (no «con cuenta de Google»).')}
  show()}
-const srvBox=()=>`<div class="fgrid"><label class="f wide">Dirección del servidor (termina en /exec)<input data-cfg="server" value="${esc(S.cfg.server||CONFIG.SERVER)}" placeholder="https://script.google.com/macros/s/…/exec"></label><label class="f wide">Dirección web de esta app<input data-cfg="app" value="${esc(S.cfg.app||CONFIG.APP)}" placeholder="${esc(appURL()||'https://tu-usuario.github.io/salida-segura/')}"><small>Se usa para armar los enlaces de invitación${appURL()?'':'. Obligatoria si abres la app como archivo'}</small></label></div><div class="row" style="margin-top:10px"><button class="btn" id="diagB">Diagnosticar</button><button class="btn" id="cfgOk">Guardar y actualizar</button></div><div id="diagOut" style="margin-top:8px"></div>`;
+const srvBox=()=>`<div class="fgrid"><label class="f wide">Dirección del servidor (termina en /exec)<input data-cfg="server" value="${esc(SERVER())}" placeholder="Pega aquí la dirección /exec completa"></label><label class="f wide">Dirección web de esta app<input data-cfg="app" value="${esc(S.cfg.app||CONFIG.APP)}" placeholder="${esc(appURL()||'https://tu-usuario.github.io/salida-segura/')}"><small>Se usa para armar los enlaces de invitación${appURL()?'':'. Obligatoria si abres la app como archivo'}</small></label></div><div class="row" style="margin-top:10px"><button class="btn" id="diagB">Diagnosticar</button><button class="btn" id="cfgOk">Guardar y actualizar</button></div><div id="diagOut" style="margin-top:8px"></div>`;
 function members(p){return (p.miembros||[]).filter(m=>m.nombre||m.tel)}
 
 V.grupo=()=>'<div id="grp"></div>';
 function drawGrupo(){const g=$('#grp');if(!g)return;const p=P(),n=p.net;
  if(gmap){gmap.remove();gmap=null}
- if(!n){const ms=members(p);g.innerHTML=`<h2>Grupo en línea</h2><p class="muted" style="max-width:75ch">Conecta a los integrantes por su teléfono y al contacto de seguridad. Cada uno recibe un enlace personal por WhatsApp. El grupo marca salida, puntos de control, retrasos y llegada; la posición GPS se comparte cada 3 minutos y, sin señal, queda guardada y se envía al recuperar cobertura. Si a la hora de alerta nadie marcó «Llegamos», o alguien pide ayuda, el contacto recibe un correo de alerta.</p>
+ if(!n){const ms=members(p);g.innerHTML=`<h2>Grupo en línea <small class="muted" style="font:14px 'Source Sans 3'">${APP_VER}</small></h2><p class="muted" style="max-width:75ch">Conecta a los integrantes por su teléfono y al contacto de seguridad. Cada uno recibe un enlace personal por WhatsApp. El grupo marca salida, puntos de control, retrasos y llegada; la posición GPS se comparte cada 3 minutos y, sin señal, queda guardada y se envía al recuperar cobertura. Si a la hora de alerta nadie marcó «Llegamos», o alguien pide ayuda, el contacto recibe un correo de alerta.</p>
  <div class="grid g2"><div class="card"><h3>1 · Publicar esta salida</h3><p><b>${esc(p.nombre||'Sin nombre')}</b> · ${parseD(p.fecha).toLocaleDateString('es-CL',{dateStyle:'long'})} · alerta a las ${clock(calc(p).alerta)}</p>
  <div class="fgrid">${F('myName','Tu nombre (organizador)','text')}${F('myTel','Tu teléfono','tel',{h:'Ej. 9 8765 4321'})}${F('myRut','Tu RUT','text')}${F('cupos','Cupos (opcional)','number',{min:1})}${F('mySalud','Tu información de salud relevante (opcional)','text',{wide:1,h:'Alergias, medicamentos, condiciones. Solo la ven el organizador y el contacto de seguridad'})}</div>
  <h3 style="margin-top:14px">Integrantes ya conocidos (${ms.length}, opcional)</h3><p class="muted"><small>Después de publicar compartes un enlace abierto: cada invitado ve la ruta y se inscribe con sus propios datos.</small></p>${ms.length?'<ul>'+ms.map(m=>`<li>${esc(m.nombre||'(sin nombre)')} · ${esc(telF(m.tel)||'falta teléfono')}</li>`).join('')+'</ul>':'<p class="muted">Aún no hay integrantes.</p>'}<button class="btn sm" data-go="plan">Editar integrantes en Planificar</button>
@@ -622,7 +629,7 @@ function render(){if(gmap){gmap.remove();gmap=null}if(invMode){cur='inv';drawInv
  if(cur==='plan')drawPlanOut();if(cur==='mapa'){cvMode=false;initMap()}if(cur==='clima')drawWx();if(cur==='equipo')gearSum();if(cur==='grupo')drawGrupo()}
 const ro=new ResizeObserver(()=>{if(invMode&&inv&&!inv.err&&(inv.salida.plan?.ruta||[]).length>1)drawProf(stats(inv.salida.plan.ruta),'iprof');if(cur==='plan'){const p=P();drawDay(p,calc(p))}if(cur==='clima')drawWx();if(cur==='mapa'){drawProf(P().ruta.length?stats(P().ruta):null);if(!map||cvMode)drawCanvas()}});ro.observe(document.body);
 function dl(name,text,type){const b=new Blob([text],{type});const a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},600)}
-document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(t.dataset.m!=null){P().miembros[+t.dataset.m][t.dataset.f]=t.value;save();if(cur==='plan')drawPlanOut();return}if(t.dataset.cfg){S.cfg[t.dataset.cfg]=t.value.trim();save();return}if(!k)return;const p=P();p[k]=t.type==='checkbox'?t.checked:t.type==='number'?(t.value===''?'':+t.value):t.value;if(k==='lat'||k==='lon'||k==='altMax'||k==='altIni')p.wx=p.wx;delete p.demo;save();if(cur==='plan')drawPlanOut()});
+document.addEventListener('input',e=>{const t=e.target,k=t.dataset.k;if(t.dataset.m!=null){P().miembros[+t.dataset.m][t.dataset.f]=t.value;save();if(cur==='plan')drawPlanOut();return}if(t.dataset.cfg){S.cfg[t.dataset.cfg]=t.dataset.cfg==='server'?cleanServer(t.value):t.value.trim();save();return}if(!k)return;const p=P();p[k]=t.type==='checkbox'?t.checked:t.type==='number'?(t.value===''?'':+t.value):t.value;if(k==='lat'||k==='lon'||k==='altMax'||k==='altIni')p.wx=p.wx;delete p.demo;save();if(cur==='plan')drawPlanOut()});
 document.addEventListener('change',e=>{const t=e.target;const p=P();
  if(t.dataset.k==='act'){save();render()}else if(t.dataset.k==='dias'){save();if(cur==='plan')drawPlanOut()}
  if(t.id==='shareT'&&p.net){p.net.share=t.checked;save();toast(t.checked?'Compartiendo ubicación (requiere GPS activo)':'Ya no compartes tu ubicación')}
@@ -663,7 +670,7 @@ document.addEventListener('click',e=>{const t=e.target.closest('button,[data-go]
  case'mAdd':p.miembros=p.miembros||[];p.miembros.push({nombre:'',tel:'',rut:''});save();render();setTimeout(()=>{const a=document.querySelectorAll('[data-f=nombre]');a[a.length-1]?.focus()},50);break;
  case'pub':publish();break;
  case'diagB':diag();break;
- case'cfgOk':render();toast('Configuración guardada');break;
+ case'cfgOk':S.cfg.server=SERVER();save();render();toast('Configuración guardada');setTimeout(diag,300);break;
  case'invRetry':poll().then(()=>{if(!P().net?.inv)toast('El servidor sigue sin entregar la clave: revisa que publicaste una nueva versión');else toast('Enlace generado')});break;
  case'ping':{const m=$('#pingMsg');m.textContent='Probando…';api('ping').then(j=>m.textContent='Conectado ('+j.version+')',e=>m.textContent=e.message);break}
  case'join':joinBy({codigo:$('#jCode').value.trim().toUpperCase(),tel:$('#jTel').value,pin:$('#jPin').value.trim(),nombre:$('#jName').value.trim()});break;
